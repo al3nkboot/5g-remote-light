@@ -33,6 +33,8 @@ object CytIcons {
     val Chevron: ImageVector by lazy { icon("Chevron", "M9 5l7 7-7 7", mirror = true) }
     val Record: ImageVector by lazy { icon("Record", "M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z") }
     val Broom: ImageVector by lazy { icon("Broom", "M14 4l6 6", "M13 5l6 6-3 3H8l-4 6 6-4v-8z") }
+    val Rotate: ImageVector by lazy { icon("Rotate", "M4 9a8 8 0 0 1 14-3l2 2", "M20 3v5h-5", "M20 15a8 8 0 0 1-14 3l-2-2", "M4 21v-5h5") }
+    val Check: ImageVector by lazy { icon("Check", "M4 12.5l5 5L20 6.5") }
     private fun icon(name: String, vararg paths: String, width: Float = 1.5f, mirror: Boolean = false): ImageVector {
         val b = ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f, autoMirror = mirror)
         for (d in paths) {
