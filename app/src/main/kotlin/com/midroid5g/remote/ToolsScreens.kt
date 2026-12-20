@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -152,6 +153,7 @@ fun ToolsScreen(tools: ToolsController) {
     }
 
     var showFiles by remember { mutableStateOf(false) }
+    var showRotate by remember { mutableStateOf(false) }
     if (showFiles) {
         FilesScreen(tools, onBack = { showFiles = false })
         return
@@ -183,6 +185,7 @@ fun ToolsScreen(tools: ToolsController) {
                     context.getString(R.string.done)
                 } else run { tools.startRecording(); context.getString(R.string.recording_now) }
             },
+            Triple(CytIcons.Rotate, R.string.tool_rotate) { showRotate = true },
             Triple(CytIcons.Refresh, R.string.tool_reboot) {
                 confirm = context.getString(R.string.confirm_reboot) to {
                     run { tools.reboot(); context.getString(R.string.done) }
@@ -218,6 +221,36 @@ fun ToolsScreen(tools: ToolsController) {
     }
 
     confirm?.let { (text, action) -> ConfirmDialog(text, onDismiss = { confirm = null }, onConfirm = action) }
+
+    if (showRotate) {
+        AlertDialog(
+            onDismissRequest = { showRotate = false },
+            title = { Text(stringResource(R.string.rotate_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.rotate_hint),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf(
+                        TvRotation.Landscape to R.string.rotate_landscape,
+                        TvRotation.Portrait to R.string.rotate_portrait,
+                        TvRotation.Inverted to R.string.rotate_inverted,
+                        TvRotation.Natural to R.string.rotate_natural,
+                    ).forEach { (rotation, label) ->
+                        OutlinedButton(
+                            onClick = {
+                                showRotate = false
+                                run { tools.setRotation(rotation); context.getString(R.string.rotate_done) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(label)) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showRotate = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 
     shot?.let { bytes ->
         val bitmap: ImageBitmap? = remember(bytes) {
@@ -372,11 +405,16 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val op = remember { OpState() }
+    val meta = remember { AppMetaCache(context.applicationContext) }
     var apps by remember { mutableStateOf<List<TvApp>>(emptyList()) }
+    var enriching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var sortBySize by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var permsFor by remember { mutableStateOf<TvApp?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var batchResult by remember { mutableStateOf<BatchResult?>(null) }
     var pendingSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val pending = pendingSave; pendingSave = null
@@ -391,7 +429,12 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
         op.busy = true
         scope.launch {
             runCatching { tools.listApps() }
-                .onSuccess { apps = it }
+                .onSuccess { list ->
+                    apps = list
+                    enriching = true
+                    runCatching { meta.enrich(list, tools) { apps = it } }
+                    enriching = false
+                }
                 .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
             op.busy = false
         }
@@ -405,6 +448,27 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
                 .onSuccess { op.status = it; if (reload) load() }
                 .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
             op.busy = false
+        }
+    }
+
+    fun runBatch(action: BatchAction) {
+        val chosen = apps.filter { it.pkg in selected }
+        if (chosen.isEmpty()) return
+        val names = chosen.take(8).joinToString("، ") { it.label } +
+            if (chosen.size > 8) "…" else ""
+        confirm = (context.getString(R.string.confirm_batch, chosen.size) + "\n" + names) to {
+            op.busy = true; op.status = null
+            scope.launch {
+                runCatching { tools.batch(chosen, action) }
+                    .onSuccess {
+                        batchResult = it
+                        selected = emptySet()
+                        selecting = false
+                        load()
+                    }
+                    .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                op.busy = false
+            }
         }
     }
 
@@ -425,8 +489,51 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
             TextButton(onClick = { sortBySize = !sortBySize }) {
                 Text(stringResource(if (sortBySize) R.string.apps_sort_name else R.string.apps_sort_size))
             }
+            TextButton(onClick = {
+                selecting = !selecting
+                if (!selecting) selected = emptySet()
+            }) {
+                Text(stringResource(if (selecting) R.string.apps_select_done else R.string.apps_select))
+            }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { load() }) { Icon(CytIcons.Refresh, contentDescription = stringResource(R.string.remote_refresh)) }
+        }
+        if (enriching) {
+            Text(stringResource(R.string.apps_loading_names),
+                Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        if (selecting) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(stringResource(R.string.apps_selected_count, selected.size),
+                    style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { selected = shown.map { it.pkg }.toSet() }) {
+                    Text(stringResource(R.string.apps_select_all))
+                }
+                Spacer(Modifier.weight(1f))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = { runBatch(BatchAction.Freeze) },
+                    enabled = selected.isNotEmpty() && !op.busy, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.batch_freeze))
+                }
+                OutlinedButton(onClick = { runBatch(BatchAction.Unfreeze) },
+                    enabled = selected.isNotEmpty() && !op.busy, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.batch_unfreeze))
+                }
+                OutlinedButton(onClick = { runBatch(BatchAction.ClearCache) },
+                    enabled = selected.isNotEmpty() && !op.busy, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.batch_clear_cache))
+                }
+            }
         }
         StatusLine(op)
         if (shown.isEmpty() && !op.busy) {
@@ -436,13 +543,50 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
             items(shown, key = { it.pkg }) { app ->
                 var menu by remember { mutableStateOf(false) }
                 val critical = isCriticalPackage(app.pkg)
+                val icon: ImageBitmap? = remember(app.pkg, app.label) {
+                    val f = meta.iconFile(app.pkg)
+                    if (f.exists()) runCatching {
+                        BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap()
+                    }.getOrNull() else null
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clickable { run { tools.launchApp(app.pkg); context.getString(R.string.done) } }) {
+                        if (selecting) {
+                            Checkbox(
+                                checked = app.pkg in selected,
+                                onCheckedChange = { want ->
+                                    selected = if (want) selected + app.pkg else selected - app.pkg
+                                },
+                            )
+                        }
+                        if (icon != null) {
+                            Image(icon, contentDescription = null, Modifier.size(40.dp))
+                        } else {
+                            Box(
+                                Modifier.size(40.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    app.label.trim().firstOrNull()?.uppercase() ?: "?",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        Column(
+                            Modifier.weight(1f).padding(horizontal = 12.dp).clickable {
+                                if (selecting) {
+                                    selected = if (app.pkg in selected) selected - app.pkg else selected + app.pkg
+                                } else {
+                                    run { tools.launchApp(app.pkg); context.getString(R.string.done) }
+                                }
+                            },
+                        ) {
                             Text(app.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(
                                 app.pkg + " · " + formatBytes(app.sizeBytes) +
@@ -453,7 +597,7 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
-                        Box {
+                        if (!selecting) Box {
                             IconButton(onClick = { menu = true }) {
                                 Icon(CytIcons.More, contentDescription = stringResource(R.string.remote_more))
                             }
@@ -513,7 +657,31 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
     }
     confirm?.let { (text, action) -> ConfirmDialog(text, onDismiss = { confirm = null }, onConfirm = action) }
     permsFor?.let { app -> PermissionsDialog(tools, app, onDismiss = { permsFor = null }) }
+    batchResult?.let { result ->
+        AlertDialog(
+            onDismissRequest = { batchResult = null },
+            title = { Text(stringResource(R.string.confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.batch_result,
+                        result.done.size, result.skipped.size, result.failed.size))
+                    if (result.skipped.isNotEmpty()) {
+                        Text(stringResource(R.string.batch_skipped_names, result.skipped.joinToString("، ")),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (result.failed.isNotEmpty()) {
+                        Text(stringResource(R.string.batch_failed_names, result.failed.joinToString("، ")),
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { batchResult = null }) { Text(stringResource(R.string.ok)) }
+            },
+        )
+    }
 }
+
 
 @Composable
 private fun PermissionsDialog(tools: ToolsController, app: TvApp, onDismiss: () -> Unit) {
