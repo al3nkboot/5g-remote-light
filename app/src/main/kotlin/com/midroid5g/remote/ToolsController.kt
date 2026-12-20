@@ -147,6 +147,11 @@ class ToolsController(private val context: Context, private val remote: RemoteCo
         return session().pull(RemotePath(RemoteDir.TMP, listOf("mi5g-record.mp4")), 512L * 1024 * 1024)
     }
 
+    /** Rotate the TV display; some TVs ignore this or reset it after reboot. */
+    suspend fun setRotation(rotation: TvRotation) {
+        exec(rotationCommand(rotation))
+    }
+
     suspend fun reboot() = session().reboot()
 
     suspend fun powerOff() {
@@ -211,6 +216,35 @@ class ToolsController(private val context: Context, private val remote: RemoteCo
     }
 
     suspend fun downloadApk(app: TvApp): ByteArray = downloadRemote(app.apkPath)
+
+    suspend fun clearAppCache(pkg: String) {
+        val out = exec(clearCacheCommand(pkg), timeoutMs = 60_000)
+        if (!out.contains("Success")) {
+            throw IllegalStateException(out.take(300).ifBlank { "cache clear failed" })
+        }
+    }
+
+    /**
+     * Run one action over a selection, sequentially with per-app outcomes.
+     * Critical system packages are skipped for freeze/unfreeze and reported by name;
+     * failures are reported by name and never stop the rest of the batch.
+     */
+    suspend fun batch(apps: List<TvApp>, action: BatchAction): BatchResult {
+        val (eligible, protectedApps) = partitionBatch(apps, action)
+        val done = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        for (app in eligible) {
+            runCatching {
+                when (action) {
+                    BatchAction.Freeze -> setEnabled(app, false)
+                    BatchAction.Unfreeze -> setEnabled(app, true)
+                    BatchAction.ClearCache -> clearAppCache(app.pkg)
+                }
+            }.onSuccess { done += app.label }
+                .onFailure { failed += app.label }
+        }
+        return BatchResult(done, protectedApps.map { it.label }, failed)
+    }
 
     // ---- shell ----
 
