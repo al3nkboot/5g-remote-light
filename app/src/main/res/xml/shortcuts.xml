@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="remote"
+        android:enabled="true"
+        android:icon="@drawable/ic_remote_shortcut"
+        android:shortcutShortLabel="@string/app_remote_shortcut_short"
+        android:shortcutLongLabel="@string/app_remote_shortcut_long">
+        <intent
+            android:action="com.midroid5g.remote.action.REMOTE"
+            android:targetPackage="com.midroid5g.remote"
+            android:targetClass="com.midroid5g.remote.MainActivity" />
+    </shortcut>
+</shortcuts>

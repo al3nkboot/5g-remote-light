@@ -1,0 +1,693 @@
+package com.midroid5g.remote
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** Shared small state for one tools screen: busy flag plus a status line. */
+private class OpState {
+    var busy by mutableStateOf(false)
+    var status by mutableStateOf<String?>(null)
+    var progress by mutableStateOf<Float?>(null)
+}
+
+@Composable
+private fun ScreenTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp))
+}
+
+@Composable
+private fun StatusLine(op: OpState) {
+    if (op.busy) Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        Text(stringResource(R.string.working), Modifier.padding(start = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    op.progress?.let { LinearProgressIndicator(progress = { it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp)) }
+    op.status?.let {
+        Text(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun ConfirmDialog(text: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.confirm_title)) },
+        text = { Text(text) },
+        confirmButton = { Button(onClick = { onDismiss(); onConfirm() }) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+private fun saveBytes(context: Context, uri: Uri, bytes: ByteArray) {
+    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+}
+
+// ---------------- Tools ----------------
+
+@Composable
+fun ToolsScreen(tools: ToolsController) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val op = remember { OpState() }
+    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var shot by remember { mutableStateOf<ByteArray?>(null) }
+    val recording by tools.recording.collectAsState()
+    var pendingSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val pending = pendingSave; pendingSave = null
+        if (uri != null && pending != null) scope.launch {
+            runCatching { saveBytes(context, uri, pending.second) }
+                .onSuccess { op.status = context.getString(R.string.saved) }
+                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+        }
+    }
+
+    fun run(block: suspend () -> String) {
+        if (op.busy) return
+        op.busy = true; op.status = null; op.progress = null
+        scope.launch {
+            runCatching { block() }
+                .onSuccess { op.status = it }
+                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+            op.busy = false; op.progress = null
+        }
+    }
+
+    val installLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) run {
+            val (file, _) = tools.copyPicked(uri)
+            tools.installApk(file) { sent, total -> op.progress = if (total > 0) sent.toFloat() / total else null }
+            context.getString(R.string.install_done)
+        }
+    }
+    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) run {
+            val (file, name) = tools.copyPicked(uri)
+            tools.uploadToDownloads(file, name) { sent, total -> op.progress = if (total > 0) sent.toFloat() / total else null }
+            context.getString(R.string.upload_done)
+        }
+    }
+
+    var showFiles by remember { mutableStateOf(false) }
+    if (showFiles) {
+        FilesScreen(tools, onBack = { showFiles = false })
+        return
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ScreenTitle(stringResource(R.string.tools_title))
+        Text(stringResource(R.string.tools_hint), Modifier.padding(horizontal = 20.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        StatusLine(op)
+        Spacer(Modifier.height(12.dp))
+        val tiles: List<Triple<ImageVector, Int, () -> Unit>> = listOf(
+            Triple(CytIcons.Download, R.string.tool_install) { installLauncher.launch(arrayOf("*/*")) },
+            Triple(CytIcons.Upload, R.string.tool_upload) { uploadLauncher.launch(arrayOf("*/*")) },
+            Triple(CytIcons.Folder, R.string.tool_files) { showFiles = true },
+            Triple(CytIcons.Broom, R.string.tool_clear_cache) {
+                confirm = context.getString(R.string.confirm_clear_cache) to {
+                    run { tools.clearCaches(); context.getString(R.string.cache_cleared) }
+                }
+            },
+            Triple(CytIcons.Camera, R.string.tool_screenshot) {
+                run { shot = tools.screenshot(); context.getString(R.string.done) }
+            },
+            Triple(CytIcons.Record, if (recording) R.string.tool_record_stop else R.string.tool_record) {
+                if (recording) run {
+                    val bytes = tools.stopRecording()
+                    pendingSave = "mi5g-record.mp4" to bytes
+                    saveLauncher.launch("mi5g-record.mp4")
+                    context.getString(R.string.done)
+                } else run { tools.startRecording(); context.getString(R.string.recording_now) }
+            },
+            Triple(CytIcons.Refresh, R.string.tool_reboot) {
+                confirm = context.getString(R.string.confirm_reboot) to {
+                    run { tools.reboot(); context.getString(R.string.done) }
+                }
+            },
+            Triple(CytIcons.Power, R.string.tool_power_off) {
+                confirm = context.getString(R.string.confirm_power_off) to {
+                    run { tools.powerOff(); context.getString(R.string.done) }
+                }
+            },
+        )
+        tiles.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (icon, label, action) ->
+                    Card(
+                        onClick = action,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp))
+                            Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+
+    confirm?.let { (text, action) -> ConfirmDialog(text, onDismiss = { confirm = null }, onConfirm = action) }
+
+    shot?.let { bytes ->
+        val bitmap: ImageBitmap? = remember(bytes) {
+            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { shot = null },
+            title = { Text(stringResource(R.string.screenshot_title)) },
+            text = {
+                if (bitmap != null) Image(bitmap, contentDescription = null, Modifier.fillMaxWidth())
+                else Text(formatBytes(bytes.size.toLong()))
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val dir = File(context.cacheDir, "shots").apply { mkdirs() }
+                    val file = File(dir, "mi5g-shot.png").apply { writeBytes(bytes) }
+                    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, null))
+                }) { Text(stringResource(R.string.share)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        pendingSave = "mi5g-shot.png" to bytes
+                        saveLauncher.launch("mi5g-shot.png")
+                    }) { Text(stringResource(R.string.save)) }
+                    TextButton(onClick = { shot = null }) { Text(stringResource(R.string.cancel)) }
+                }
+            },
+        )
+    }
+}
+
+// ---------------- Files ----------------
+
+@Composable
+fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val op = remember { OpState() }
+    var dir by remember { mutableStateOf("/sdcard") }
+    var files by remember { mutableStateOf<List<TvFile>>(emptyList()) }
+    var confirmDelete by remember { mutableStateOf<TvFile?>(null) }
+    var pendingSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val pending = pendingSave; pendingSave = null
+        if (uri != null && pending != null) scope.launch {
+            runCatching { saveBytes(context, uri, pending.second) }
+                .onSuccess { op.status = context.getString(R.string.saved) }
+                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+        }
+    }
+
+    fun load() {
+        op.busy = true
+        scope.launch {
+            runCatching { tools.listFiles(dir) }
+                .onSuccess { files = it }
+                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+            op.busy = false
+        }
+    }
+    LaunchedEffect(dir) { load() }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(CytIcons.Back, contentDescription = stringResource(R.string.remote_back)) }
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.files_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(dir, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            if (dir != "/sdcard") TextButton(onClick = { dir = dir.substringBeforeLast('/').ifBlank { "/sdcard" } }) {
+                Text(stringResource(R.string.files_up))
+            }
+            IconButton(onClick = { load() }) { Icon(CytIcons.Refresh, contentDescription = stringResource(R.string.remote_refresh)) }
+        }
+        StatusLine(op)
+        if (files.isEmpty() && !op.busy) {
+            Text(stringResource(R.string.files_empty), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            items(files, key = { it.path }) { file ->
+                var menu by remember { mutableStateOf(false) }
+                Card(
+                    onClick = { if (file.isDir) dir = file.path else menu = true },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (file.isDir) CytIcons.Folder else CytIcons.File, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(file.name, style = MaterialTheme.typography.bodyLarge)
+                            if (!file.isDir) Text(formatBytes(file.sizeBytes),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (file.isDir) Icon(CytIcons.Chevron, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box {
+                            IconButton(onClick = { menu = true }) {
+                                Icon(CytIcons.More, contentDescription = stringResource(R.string.remote_more))
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (!file.isDir) DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.files_download)) },
+                                    onClick = {
+                                        menu = false; op.busy = true
+                                        scope.launch {
+                                            runCatching { tools.downloadRemote(file.path) }
+                                                .onSuccess { pendingSave = file.name to it; saveLauncher.launch(file.name) }
+                                                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                                            op.busy = false
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.files_delete)) },
+                                    onClick = { menu = false; confirmDelete = file },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    confirmDelete?.let { file ->
+        ConfirmDialog(stringResource(R.string.confirm_delete_file, file.name),
+            onDismiss = { confirmDelete = null },
+            onConfirm = {
+                op.busy = true
+                scope.launch {
+                    runCatching { tools.deleteRemote(file.path) }
+                        .onSuccess { op.status = context.getString(R.string.deleted); load() }
+                        .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                    op.busy = false
+                }
+            })
+    }
+}
+
+// ---------------- Apps ----------------
+
+@Composable
+fun AppsScreen(tools: ToolsController, remote: RemoteController) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val op = remember { OpState() }
+    var apps by remember { mutableStateOf<List<TvApp>>(emptyList()) }
+    var query by remember { mutableStateOf("") }
+    var sortBySize by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var permsFor by remember { mutableStateOf<TvApp?>(null) }
+    var pendingSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val pending = pendingSave; pendingSave = null
+        if (uri != null && pending != null) scope.launch {
+            runCatching { saveBytes(context, uri, pending.second) }
+                .onSuccess { op.status = context.getString(R.string.saved) }
+                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+        }
+    }
+
+    fun load() {
+        op.busy = true
+        scope.launch {
+            runCatching { tools.listApps() }
+                .onSuccess { apps = it }
+                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+            op.busy = false
+        }
+    }
+    LaunchedEffect(Unit) { load() }
+
+    fun run(reload: Boolean = false, block: suspend () -> String) {
+        op.busy = true; op.status = null
+        scope.launch {
+            runCatching { block() }
+                .onSuccess { op.status = it; if (reload) load() }
+                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+            op.busy = false
+        }
+    }
+
+    val shown = apps.filter {
+        query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true)
+    }.let { if (sortBySize) it.sortedByDescending { a -> a.sizeBytes } else it.sortedBy { a -> a.label.lowercase() } }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTitle(stringResource(R.string.apps_title))
+        OutlinedTextField(
+            query, { query = it },
+            label = { Text(stringResource(R.string.apps_search)) },
+            leadingIcon = { Icon(CytIcons.Search, contentDescription = null) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+        )
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { sortBySize = !sortBySize }) {
+                Text(stringResource(if (sortBySize) R.string.apps_sort_name else R.string.apps_sort_size))
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { load() }) { Icon(CytIcons.Refresh, contentDescription = stringResource(R.string.remote_refresh)) }
+        }
+        StatusLine(op)
+        if (shown.isEmpty() && !op.busy) {
+            Text(stringResource(R.string.apps_empty), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            items(shown, key = { it.pkg }) { app ->
+                var menu by remember { mutableStateOf(false) }
+                val critical = isCriticalPackage(app.pkg)
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { run { tools.launchApp(app.pkg); context.getString(R.string.done) } }) {
+                            Text(app.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                app.pkg + " · " + formatBytes(app.sizeBytes) +
+                                    (if (app.system) " · " + stringResource(R.string.apps_system) else "") +
+                                    (if (!app.enabled) " · " + stringResource(R.string.apps_disabled) else "") +
+                                    (if (critical) " · " + stringResource(R.string.app_protected) else ""),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }) {
+                                Icon(CytIcons.More, contentDescription = stringResource(R.string.remote_more))
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.app_launch)) },
+                                    onClick = { menu = false; run { tools.launchApp(app.pkg); context.getString(R.string.done) } })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.app_download_apk)) },
+                                    onClick = {
+                                        menu = false
+                                        run {
+                                            val bytes = tools.downloadApk(app)
+                                            pendingSave = stagingName(app.pkg) + ".apk" to bytes
+                                            saveLauncher.launch(stagingName(app.pkg) + ".apk")
+                                            context.getString(R.string.done)
+                                        }
+                                    })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.app_force_stop)) },
+                                    onClick = { menu = false; run { tools.forceStop(app.pkg); context.getString(R.string.done) } })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.app_permissions)) },
+                                    onClick = { menu = false; permsFor = app })
+                                if (app.enabled) DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.app_disable)) },
+                                    enabled = !critical,
+                                    onClick = {
+                                        menu = false
+                                        confirm = context.getString(R.string.confirm_disable, app.label) to {
+                                            run(reload = true) { tools.setEnabled(app, false); context.getString(R.string.done) }
+                                        }
+                                    },
+                                ) else DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.app_enable)) },
+                                    onClick = { menu = false; run(reload = true) { tools.setEnabled(app, true); context.getString(R.string.done) } },
+                                )
+                                DropdownMenuItem(text = { Text(stringResource(R.string.app_clear_data)) },
+                                    onClick = {
+                                        menu = false
+                                        confirm = context.getString(R.string.confirm_clear_data, app.label) to {
+                                            run { tools.clearData(app.pkg); context.getString(R.string.done) }
+                                        }
+                                    })
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.app_uninstall)) },
+                                    enabled = !app.system && !critical,
+                                    onClick = {
+                                        menu = false
+                                        confirm = context.getString(R.string.confirm_uninstall, app.label) to {
+                                            run(reload = true) { tools.uninstallApp(app); context.getString(R.string.done) }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    confirm?.let { (text, action) -> ConfirmDialog(text, onDismiss = { confirm = null }, onConfirm = action) }
+    permsFor?.let { app -> PermissionsDialog(tools, app, onDismiss = { permsFor = null }) }
+}
+
+@Composable
+private fun PermissionsDialog(tools: ToolsController, app: TvApp, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var perms by remember { mutableStateOf<List<Pair<String, Boolean>>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(app.pkg) {
+        runCatching { tools.permissions(app.pkg) }
+            .onSuccess { perms = it }
+            .onFailure { error = it.message }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.permissions_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(app.label, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.permissions_hint), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                when {
+                    error != null -> Text(context.getString(R.string.failed, error ?: ""))
+                    perms == null -> CircularProgressIndicator()
+                    perms!!.isEmpty() -> Text(stringResource(R.string.permissions_empty))
+                    else -> perms!!.forEach { (name, granted) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(name.substringAfterLast('.'), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = granted, onCheckedChange = { want ->
+                                scope.launch {
+                                    runCatching { tools.setPermission(app.pkg, name, want) }
+                                        .onSuccess { perms = perms!!.map { if (it.first == name) name to want else it } }
+                                        .onFailure { error = it.message }
+                                }
+                            })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
+    )
+}
+
+// ---------------- Shell ----------------
+
+@Composable
+fun ShellScreen(tools: ToolsController) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val output by tools.shellOutput.collectAsState()
+    val running by tools.shellRunning.collectAsState()
+    var command by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+    LaunchedEffect(output) { scroll.animateScrollTo(scroll.maxValue) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        ScreenTitle(stringResource(R.string.shell_title))
+        Card(
+            Modifier.fillMaxWidth().weight(1f).padding(vertical = 10.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Text(
+                output.ifBlank { "$ " },
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(14.dp),
+                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { tools.stopShell() }, enabled = running) { Text(stringResource(R.string.shell_stop)) }
+            OutlinedButton(onClick = { tools.clearShell() }) { Text(stringResource(R.string.shell_clear)) }
+            OutlinedButton(onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("shell", output))
+            }) { Text(stringResource(R.string.shell_copy)) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                command, { command = it },
+                label = { Text(stringResource(R.string.shell_hint)) },
+                modifier = Modifier.weight(1f), singleLine = true,
+                shape = RoundedCornerShape(20.dp),
+            )
+            Button(
+                onClick = { tools.runShell(command, scope); command = "" },
+                enabled = command.isNotBlank() && !running,
+            ) { Text(stringResource(R.string.shell_run)) }
+        }
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+// ---------------- Info ----------------
+
+@Composable
+fun InfoScreen(tools: ToolsController) {
+    val context = LocalContext.current
+    val op = remember { OpState() }
+    var info by remember { mutableStateOf<DeviceInfo?>(null) }
+    var refreshTick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(refreshTick) {
+        while (true) {
+            op.busy = info == null
+            runCatching { tools.deviceInfo() }
+                .onSuccess { info = it; op.status = null }
+                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+            op.busy = false
+            delay(5_000)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { ScreenTitle(stringResource(R.string.info_title)) }
+            IconButton(onClick = { refreshTick++ }, Modifier.padding(end = 12.dp)) {
+                Icon(CytIcons.Refresh, contentDescription = stringResource(R.string.info_refresh))
+            }
+        }
+        StatusLine(op)
+        val i = info
+        if (i != null) {
+            val tiles = listOf(
+                Triple(R.string.info_device, i.model.ifBlank { "—" }, null as Float?),
+                Triple(R.string.info_android, i.android.ifBlank { "—" }, null),
+                Triple(R.string.info_storage, "${formatBytes(i.storageUsed)} / ${formatBytes(i.storageTotal)}",
+                    if (i.storageTotal > 0) i.storageUsed.toFloat() / i.storageTotal else null),
+                Triple(R.string.info_ram, "${formatBytes(i.ramUsed)} / ${formatBytes(i.ramTotal)}",
+                    if (i.ramTotal > 0) i.ramUsed.toFloat() / i.ramTotal else null),
+                Triple(R.string.info_cpu, if (i.cpuPercent >= 0) "${i.cpuPercent}%" else "—",
+                    if (i.cpuPercent >= 0) i.cpuPercent / 100f else null),
+                Triple(R.string.info_uptime, formatUptime(i.uptimeSec), null),
+            )
+            tiles.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (label, value, fraction) ->
+                        Card(
+                            Modifier.weight(1f),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelLarge)
+                                Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                if (fraction != null) LinearProgressIndicator(
+                                    progress = { fraction.coerceIn(0f, 1f) },
+                                    Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            Card(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.info_network), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${stringResource(R.string.info_down)}: ${formatBytes(i.netDown)}")
+                        Text("${stringResource(R.string.info_up)}: ${formatBytes(i.netUp)}")
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}

@@ -1,0 +1,27 @@
+# Build outputs
+.gradle/
+.gradle-home/
+.kotlin/
+build/
+app/build/
+.tmp/
+captures/
+
+# Local configuration and secrets
+local.properties
+*.keystore
+*.jks
+*.p12
+keystore.properties
+signing.properties
+opencode.json
+
+# Trial builds and packages
+trial/
+*.apk
+*.aab
+*.idsig
+
+# IDE
+.idea/
+*.iml
