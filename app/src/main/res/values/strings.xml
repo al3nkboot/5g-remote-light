@@ -201,4 +201,34 @@
     <string name="progress_of">%1$s of %2$s</string>
     <string name="last_connected">Last connected</string>
     <string name="about_tools">Tools, apps, files, shell and device info over ADB.</string>
+
+    <string name="tool_rotate">Rotate screen</string>
+    <string name="rotate_title">Rotate TV screen</string>
+    <string name="rotate_hint">The result varies by TV: some devices ignore rotation or reset it after reboot. Natural restores automatic rotation.</string>
+    <string name="rotate_landscape">Landscape</string>
+    <string name="rotate_portrait">Portrait</string>
+    <string name="rotate_inverted">Inverted</string>
+    <string name="rotate_natural">Natural (automatic)</string>
+    <string name="rotate_done">Rotation sent to the TV</string>
+    <string name="apps_select">Select</string>
+    <string name="apps_select_done">Done selecting</string>
+    <string name="apps_selected_count">%1$d selected</string>
+    <string name="apps_select_all">Select all shown</string>
+    <string name="batch_freeze">Freeze</string>
+    <string name="batch_unfreeze">Unfreeze</string>
+    <string name="batch_clear_cache">Clear cache</string>
+    <string name="confirm_batch">Apply to %1$d apps?</string>
+    <string name="batch_result">Done: %1$d · Skipped (protected): %2$d · Failed: %3$d</string>
+    <string name="batch_skipped_names">Skipped: %1$s</string>
+    <string name="batch_failed_names">Failed: %1$s</string>
+    <string name="apps_loading_names">Loading real names and icons… first time is slow, then cached.</string>
+    <string name="update_title">App update</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">You have the latest version (%1$s).</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_download_install">Download and install</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_verifying">Verifying signature…</string>
+    <string name="update_verified">Signature verified. Confirm installation in the system installer.</string>
 </resources>
