@@ -201,4 +201,34 @@
     <string name="progress_of">%1$s من %2$s</string>
     <string name="last_connected">آخر متصل</string>
     <string name="about_tools">أدوات وتطبيقات وملفات وShell ومعلومات جهاز عبر ADB.</string>
+
+    <string name="tool_rotate">تدوير الشاشة</string>
+    <string name="rotate_title">تدوير شاشة التلفاز</string>
+    <string name="rotate_hint">النتيجة تختلف حسب التلفاز: بعض الأجهزة تتجاهل التدوير أو تعيده بعد إعادة التشغيل. الوضع الطبيعي يعيد التدوير التلقائي.</string>
+    <string name="rotate_landscape">أفقي</string>
+    <string name="rotate_portrait">عمودي</string>
+    <string name="rotate_inverted">مقلوب</string>
+    <string name="rotate_natural">طبيعي (تلقائي)</string>
+    <string name="rotate_done">أُرسل التدوير إلى التلفاز</string>
+    <string name="apps_select">تحديد</string>
+    <string name="apps_select_done">إنهاء التحديد</string>
+    <string name="apps_selected_count">المحدد: %1$d</string>
+    <string name="apps_select_all">تحديد المعروض كله</string>
+    <string name="batch_freeze">تجميد</string>
+    <string name="batch_unfreeze">إلغاء التجميد</string>
+    <string name="batch_clear_cache">مسح الكاش</string>
+    <string name="confirm_batch">تطبيق على %1$d تطبيقًا؟</string>
+    <string name="batch_result">تم: %1$d · تُخطي (محمي): %2$d · فشل: %3$d</string>
+    <string name="batch_skipped_names">تُخطي: %1$s</string>
+    <string name="batch_failed_names">فشل: %1$s</string>
+    <string name="apps_loading_names">جارٍ جلب الأسماء والأيقونات الحقيقية… أول مرة بطيئة ثم تُحفظ.</string>
+    <string name="update_title">تحديث التطبيق</string>
+    <string name="update_check">فحص التحديثات</string>
+    <string name="update_checking">جارٍ الفحص…</string>
+    <string name="update_latest">عندك أحدث إصدار (%1$s).</string>
+    <string name="update_available">الإصدار %1$s متاح.</string>
+    <string name="update_download_install">تنزيل وتثبيت</string>
+    <string name="update_downloading">جارٍ التنزيل…</string>
+    <string name="update_verifying">جارٍ التحقق من التوقيع…</string>
+    <string name="update_verified">تم التحقق من التوقيع. أكّد التثبيت في مثبّت النظام.</string>
 </resources>
