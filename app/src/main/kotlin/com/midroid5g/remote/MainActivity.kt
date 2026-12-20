@@ -1,5 +1,7 @@
 package com.midroid5g.remote
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -47,6 +49,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LanguageStore.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val controller = RemoteController(applicationContext)
@@ -142,7 +148,10 @@ private fun ConnectScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = onAbout) { Text(stringResource(R.string.about)) }
+        }
         Text(stringResource(R.string.connect_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (tvs.isNotEmpty()) {
             Text(stringResource(R.string.saved_tvs), style = MaterialTheme.typography.titleMedium)
@@ -228,22 +237,77 @@ private fun ConnectScreen(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onAbout) { Text(stringResource(R.string.about)) }
     }
 }
 
 @Composable
 private fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var language by remember { mutableStateOf(LanguageStore.current(context)) }
+    val version = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(stringResource(R.string.about), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.about_body))
-        Text("@midroid5G", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.about_features_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.about_features))
+        Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                AppLanguage.Arabic to "العربية",
+                AppLanguage.English to "English",
+                AppLanguage.System to stringResource(R.string.language_system),
+            ).forEach { (option, label) ->
+                if (option == language) {
+                    Button(onClick = {}, modifier = Modifier.weight(1f)) { Text(label) }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            language = option
+                            LanguageStore.save(context, option)
+                            (context as? Activity)?.recreate()
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(label) }
+                }
+            }
+        }
+        AboutRow(R.string.about_version, version)
+        AboutRow(R.string.about_package, context.packageName)
+        AboutRow(R.string.about_platform, stringResource(R.string.about_platform_value))
+        AboutRow(R.string.about_license, "MIT")
+        AboutRow(R.string.about_developer, "@midroid5G")
+        Text(stringResource(R.string.about_privacy_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.about_privacy))
+        Text(stringResource(R.string.about_limits_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.about_limits))
         Button(
             onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://paypal.me/Midroid5G"))) },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.support)) }
+        OutlinedButton(
+            onClick = {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/al3nkboot/5g-remote-light")),
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.about_repository)) }
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.remote_back)) }
+    }
+}
+
+@Composable
+private fun AboutRow(labelRes: Int, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(stringResource(labelRes), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontWeight = FontWeight.Bold)
     }
 }
