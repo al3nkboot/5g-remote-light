@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="shots" path="shots/" />
     <cache-path name="tools" path="tools/" />
+    <cache-path name="updates" path="updates/" />
 </paths>
