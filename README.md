@@ -17,6 +17,16 @@
 
 يحوّل هاتفك إلى ريموت وصندوق أدوات لتلفازك: تحكّم كامل، وإدارة تطبيقات وملفات، ومعلومات جهاز حية، كل ذلك عبر شبكتك المنزلية دون تثبيت أي شيء على التلفاز، وبتصميم حديث عربي أولًا مع دعم الإنجليزية.
 
+## لقطات من التطبيق
+
+<p align="center">
+  <img src="docs/screenshots/01-remote.png" width="19%" alt="الريموت" />
+  <img src="docs/screenshots/02-tools.png" width="19%" alt="الأدوات" />
+  <img src="docs/screenshots/03-apps.png" width="19%" alt="التطبيقات" />
+  <img src="docs/screenshots/04-shell.png" width="19%" alt="الطرفية" />
+  <img src="docs/screenshots/05-device-info.png" width="19%" alt="معلومات الجهاز" />
+</p>
+
 ## الميزات
 
 | القسم | ما يقدمه |
