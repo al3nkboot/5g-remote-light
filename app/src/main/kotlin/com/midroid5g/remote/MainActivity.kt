@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -279,6 +280,7 @@ private fun AboutScreen(onBack: () -> Unit) {
                 }
             }
         }
+        UpdateSection(version)
         AboutRow(R.string.about_version, version)
         AboutRow(R.string.about_package, context.packageName)
         AboutRow(R.string.about_platform, stringResource(R.string.about_platform_value))
@@ -309,5 +311,70 @@ private fun AboutRow(labelRes: Int, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(labelRes), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Self-update check against GitHub releases; install always goes through the system installer. */
+@Composable
+private fun UpdateSection(currentVersion: String) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val updater = remember { SelfUpdater(context.applicationContext) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var available by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+
+    Text(stringResource(R.string.update_title), style = MaterialTheme.typography.titleMedium)
+    status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    progress?.let {
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { it.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = {
+                busy = true; available = null
+                status = context.getString(R.string.update_checking)
+                scope.launch {
+                    runCatching { updater.checkLatest() }
+                        .onSuccess { release ->
+                            if (compareVersions(release.version, currentVersion) > 0) {
+                                available = release
+                                status = context.getString(R.string.update_available, release.version)
+                            } else {
+                                status = context.getString(R.string.update_latest, currentVersion)
+                            }
+                        }
+                        .onFailure { status = context.getString(R.string.failed, it.message ?: "") }
+                    busy = false
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.weight(1f),
+        ) { Text(stringResource(R.string.update_check)) }
+        val release = available
+        if (release != null) {
+            Button(
+                onClick = {
+                    busy = true; progress = null
+                    status = context.getString(R.string.update_downloading)
+                    scope.launch {
+                        runCatching {
+                            val file = updater.download(release) { progress = it }
+                            status = context.getString(R.string.update_verifying)
+                            updater.verify(file)
+                            updater.install(file)
+                        }.onSuccess { status = context.getString(R.string.update_verified) }
+                            .onFailure { status = context.getString(R.string.failed, it.message ?: "") }
+                        busy = false; progress = null
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+            ) { Text(stringResource(R.string.update_download_install)) }
+        }
     }
 }
