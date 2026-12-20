@@ -184,3 +184,61 @@ fun stagingName(original: String): String {
         .joinToString("").trim('.', '_', '-').take(60)
     return clean.ifBlank { "file.bin" }.let { if (it.first().isLetterOrDigit()) it else "f$it" }
 }
+
+/** TV display rotation choices; [userRotation] is the Android surface rotation value. */
+enum class TvRotation(val userRotation: Int?) {
+    Landscape(0),
+    Portrait(1),
+    Inverted(2),
+    Natural(null),
+}
+
+/**
+ * Shell line applying a rotation. Fixed choices disable auto-rotation first; Natural
+ * restores auto-rotation. Some TVs ignore this or reset it after reboot.
+ */
+fun rotationCommand(rotation: TvRotation): String = when (rotation) {
+    TvRotation.Natural ->
+        "settings put system user_rotation 0; settings put system accelerometer_rotation 1"
+    else ->
+        "settings put system accelerometer_rotation 0; " +
+            "settings put system user_rotation ${rotation.userRotation}"
+}
+
+/** Batch actions over a multi-selection of TV apps. */
+enum class BatchAction { Freeze, Unfreeze, ClearCache }
+
+/** Outcome of a batch run, by display label so the user sees exactly what happened. */
+data class BatchResult(
+    val done: List<String> = emptyList(),
+    val skipped: List<String> = emptyList(),
+    val failed: List<String> = emptyList(),
+)
+
+/**
+ * Split a selection into apps the action may touch and apps protected from it.
+ * Freezing/unfreezing never touches critical system packages; clearing cache is safe
+ * for every package, so nothing is skipped there.
+ */
+fun partitionBatch(apps: List<TvApp>, action: BatchAction): Pair<List<TvApp>, List<TvApp>> =
+    if (action == BatchAction.ClearCache) apps to emptyList()
+    else apps.partition { !isCriticalPackage(it.pkg) }
+
+/** Per-app cache clear; newer Android supports --cache-only, older TVs report failure. */
+fun clearCacheCommand(pkg: String): String = "pm clear --cache-only ${shellQuote(pkg)}"
+
+/** Cached real label for a TV app; [sizeBytes] is the APK size it was fetched for. */
+data class AppMeta(val pkg: String, val label: String, val sizeBytes: Long)
+
+/** One cache line: pkg|size|label (label may itself contain |). */
+fun encodeAppMeta(meta: AppMeta): String = "${meta.pkg}|${meta.sizeBytes}|${meta.label}"
+
+fun decodeAppMeta(line: String): AppMeta? {
+    val p = line.trim().split('|', limit = 3)
+    if (p.size != 3 || !p[0].contains('.') || p[2].isBlank()) return null
+    return AppMeta(p[0], p[2], p[1].toLongOrNull() ?: return null)
+}
+
+/** A cached label is fresh only for the exact APK size it was read from. */
+fun metaIsFresh(meta: AppMeta?, app: TvApp): Boolean =
+    meta != null && meta.sizeBytes == app.sizeBytes && app.sizeBytes > 0
