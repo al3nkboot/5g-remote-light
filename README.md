@@ -4,10 +4,13 @@
 
 **ريموت تلفاز خفيف مع صندوق أدوات كامل، من هاتفك عبر شبكتك المنزلية**
 
-[![الإصدار](https://img.shields.io/badge/version-0.4.0-blue)](CHANGELOG.md)
+[![أحدث إصدار](https://img.shields.io/github/v/release/al3nkboot/5g-remote-light?label=release&color=2ea44f)](https://github.com/al3nkboot/5g-remote-light/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/al3nkboot/5g-remote-light/total?label=downloads&color=blue)](https://github.com/al3nkboot/5g-remote-light/releases)
 [![المنصة](https://img.shields.io/badge/platform-Android%208%2B-green)](#المتطلبات)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#)
 [![الرخصة](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
-[![الواجهة](https://img.shields.io/badge/UI-Material%203-purple)](#الميزات)
+[![PayPal Support](https://img.shields.io/badge/PayPal-Midroid5G-00457C?logo=paypal&logoColor=white)](https://paypal.me/Midroid5G)
+[![X @midroid5G](https://img.shields.io/badge/X-%40midroid5G-000000?logo=x&logoColor=white)](https://x.com/midroid5G)
 
 الهوية: @midroid5G
 
@@ -40,6 +43,12 @@
 | معلومات الجهاز | الطراز وإصدار النظام والتخزين والمعالج والذاكرة والشبكة ومدة التشغيل، بتحديث دوري خفيف |
 
 حماية مدمجة: تأكيد قبل الإجراءات المدمرة، وتطبيقات النظام الحرجة محمية من التعطيل والإلغاء في الواجهة وفي منطق التنفيذ معًا.
+
+## التحميل
+
+- أحدث إصدار رسمي (v0.4.0 حاليًا): [صفحة الإصدار v0.4.0](https://github.com/al3nkboot/5g-remote-light/releases/tag/v0.4.0) — نزّل ملف APK من قسم Assets وثبّته.
+- دائمًا آخر إصدار: [صفحة الإصدارات](https://github.com/al3nkboot/5g-remote-light/releases/latest).
+- التطبيق مجاني ومفتوح المصدر، ويحدّث نفسه من إصدارات هذا المستودع مع التحقق من بصمة التوقيع قبل التثبيت.
 
 ## المتطلبات
 
