@@ -22,7 +22,7 @@
     <string name="remote_rewind">ترجيع</string>
     <string name="remote_fast_forward">تقديم سريع</string>
     <string name="remote_done">تم</string>
-    <string name="remote_trackpad_hint">مرر للتنقل واضغط للاختيار</string>
+    <string name="remote_trackpad_hint">مرر للتنقل، واضغط للاختيار، واضغط مطولًا للضغط المطوّل</string>
     <string name="remote_trackpad_directions">الاتجاهات</string>
     <string name="remote_trackpad_mouse">الماوس</string>
     <string name="remote_mouse_hint">اسحب لتحريك المؤشر، واضغط للنقر، واضغط مطولًا ثم اسحب للسحب</string>
@@ -91,7 +91,7 @@
     <string name="language">اللغة</string>
     <string name="language_system">لغة الجهاز</string>
     <string name="about_features_title">الميزات الرئيسة</string>
-    <string name="about_features">اكتشاف تلقائي للتلفزيونات على شبكتك، وريموت بلوحة لمس ووضع فأرة، ولوحة مفاتيح، وتثبيت التطبيقات، ومدير ملفات، ولقطة شاشة وتسجيلها، ومدير تطبيقات، وطرفية، ومعلومات جهاز حية.</string>
+    <string name="about_features">اكتشاف تلقائي للتلفزيونات على شبكتك، وريموت بلوحة لمس ووضع فأرة، ولوحة مفاتيح، وتثبيت التطبيقات بخيارات متقدمة، ومدير ملفات لتخزين التلفاز وUSB، ولقطة شاشة وتسجيلها، ومدير لانشر، وتحكم بشاشة التوقف وPrivate DNS، ومراقب عمليات، ومدير تطبيقات، وطرفية، ومعلومات جهاز حية.</string>
     <string name="about_version">الإصدار</string>
     <string name="about_package">الحزمة</string>
     <string name="about_platform">المنصة</string>
@@ -231,4 +231,117 @@
     <string name="update_downloading">جارٍ التنزيل…</string>
     <string name="update_verifying">جارٍ التحقق من التوقيع…</string>
     <string name="update_verified">تم التحقق من التوقيع. أكّد التثبيت في مثبّت النظام.</string>
+
+    <!-- 0.5.0: حالات خطأ مصمّمة -->
+    <string name="retry">إعادة المحاولة</string>
+    <string name="err_not_connected">غير متصل بالتلفاز. تأكد أنه يعمل ثم أعد المحاولة.</string>
+    <string name="err_unauthorized">لم يصرّح التلفاز لهذا الهاتف بعد. وافق على طلب تصحيح الأخطاء في التلفاز، أو أعد الاقتران برمز.</string>
+    <string name="err_unreachable">لم يردّ التلفاز. قد يكون مطفأً أو في وضع السكون، أو على شبكة Wi-Fi مختلفة، أو تغيّر عنوانه.</string>
+    <string name="err_refused">رفض التلفاز الاتصال. قد يكون تصحيح الأخطاء متوقفًا؛ فعّله في التلفاز وأعد المحاولة.</string>
+    <string name="err_timeout">استغرق التلفاز وقتًا طويلًا في الرد. أعد المحاولة بعد قليل.</string>
+    <string name="err_protected">تطبيق نظام محمي: حُظر هذا الإجراء للسلامة.</string>
+    <string name="err_refused_path">هذا الموقع خارج تخزين التلفاز، فرُفض الإجراء للسلامة.</string>
+    <string name="err_generic">حدث خطأ ما. أعد المحاولة بعد قليل.</string>
+
+    <!-- 0.5.0: إعادة تنظيم الأدوات -->
+    <string name="quick_title">إجراءات سريعة</string>
+    <string name="quick_screensaver">شاشة التوقف الآن</string>
+    <string name="power_title">الطاقة</string>
+    <string name="power_sleep">سكون</string>
+    <string name="install_card_desc">من هاتفك</string>
+    <string name="files_card_desc">تخزين التلفاز وUSB</string>
+    <string name="files_browse">تصفّح</string>
+    <string name="tweaks_title">النظام والتعديلات</string>
+    <string name="tweak_launcher">مدير اللانشر</string>
+    <string name="tweak_screensaver">مدير شاشة التوقف</string>
+    <string name="tweak_dns">مبدّل DNS</string>
+    <string name="tweak_processes">مراقب العمليات</string>
+    <string name="tweak_channels">القنوات</string>
+    <string name="tweak_channels_desc">تخصيص قنوات واجهة التلفاز</string>
+    <string name="channels_unavailable">لا توجد في هذا التلفاز شاشة لتخصيص القنوات يمكن فتحها.</string>
+    <string name="channels_opened">فُتحت إعدادات قنوات التلفاز.</string>
+    <string name="tweak_value_loading">…</string>
+
+    <!-- 0.5.0: مدير اللانشر -->
+    <string name="launcher_title">مدير اللانشر</string>
+    <string name="launcher_current">اللانشر الافتراضي الحالي</string>
+    <string name="launcher_set">تعيين كافتراضي</string>
+    <string name="launcher_default_badge">الافتراضي</string>
+    <string name="launcher_none">لا لانشرات في هذا التلفاز.</string>
+    <string name="launcher_done">غُيّر اللانشر الافتراضي وتُحقق منه.</string>
+    <string name="launcher_failed">رفض التلفاز التغيير، أو لم يسرِ مفعوله.</string>
+    <string name="confirm_set_home">جعل %1$s اللانشر الافتراضي؟</string>
+
+    <!-- 0.5.0: مدير شاشة التوقف -->
+    <string name="saver_title">مدير شاشة التوقف</string>
+    <string name="saver_enabled">شاشة التوقف مفعّلة</string>
+    <string name="saver_component">شاشة التوقف</string>
+    <string name="saver_start_now">ابدأ الآن</string>
+    <string name="saver_started">بدأت شاشة التوقف على التلفاز.</string>
+    <string name="saver_start_sent">أُرسل أمر البدء. إن لم يظهر شيء، فهذا التلفاز يمنع بدء شاشة التوقف عن بُعد.</string>
+    <string name="saver_screen_off">إطفاء الشاشة بعد</string>
+    <string name="saver_sleep">السكون بعد</string>
+    <string name="saver_none">لا خدمات شاشة توقف مثبّتة في هذا التلفاز.</string>
+    <string name="timeout_never">أبدًا</string>
+    <string name="timeout_min">%1$d دقيقة</string>
+    <string name="timeout_hour">ساعة واحدة</string>
+
+    <!-- 0.5.0: مبدّل DNS -->
+    <string name="dns_title">مبدّل DNS</string>
+    <string name="dns_off">إيقاف</string>
+    <string name="dns_auto">تلقائي</string>
+    <string name="dns_hostname">مضيف خاص</string>
+    <string name="dns_host_hint">اسم المضيف، مثال: dns.example.com</string>
+    <string name="dns_host_invalid">أدخل اسم مضيف صحيحًا أولًا.</string>
+    <string name="dns_done">حُدّث Private DNS وتُحقق منه.</string>
+    <string name="dns_failed">رفض التلفاز تغيير DNS، أو لم يسرِ مفعوله.</string>
+    <string name="dns_current_off">Private DNS متوقف</string>
+    <string name="dns_current_auto">Private DNS تلقائي</string>
+
+    <!-- 0.5.0: مراقب العمليات -->
+    <string name="proc_title">مراقب العمليات</string>
+    <string name="proc_empty">تعذّرت قراءة أي عمليات من هذا التلفاز.</string>
+    <string name="proc_cpu_mem">المعالج %1$s%% · الذاكرة %2$s%%</string>
+    <string name="proc_force_stop">إيقاف قسري</string>
+    <string name="confirm_force_stop">إيقاف %1$s قسريًا؟</string>
+
+    <!-- 0.5.0: التثبيت المتقدم -->
+    <string name="install_advanced">متقدم</string>
+    <string name="install_options_title">خيارات التثبيت</string>
+    <string name="install_opt_replace">استبدال التطبيق المثبّت</string>
+    <string name="install_opt_downgrade">السماح بتثبيت إصدار أقدم</string>
+    <string name="install_opt_grant">منح كل الأذونات عند التثبيت</string>
+    <string name="install_opt_note">التثبيت المتقدم يرفع ملف APK إلى التلفاز أولًا ثم يثبّته بهذه الخيارات، ويظهر التقدّم أثناء الرفع.</string>
+    <string name="install_failed_code">فشل التثبيت (%1$s). قد يكون التطبيق غير متوافق أو منعه التلفاز.</string>
+
+    <!-- 0.5.0: ترقية الملفات -->
+    <string name="files_root_internal">التخزين الداخلي</string>
+    <string name="files_upload_here">رفع هنا</string>
+    <string name="files_new_folder">مجلد جديد</string>
+    <string name="files_folder_name">اسم المجلد</string>
+    <string name="create">إنشاء</string>
+    <string name="files_rename">إعادة تسمية</string>
+    <string name="files_new_name">الاسم الجديد</string>
+    <string name="files_move">نقل</string>
+    <string name="files_copy">نسخ</string>
+    <string name="files_move_here">انقل هنا</string>
+    <string name="files_copy_here">انسخ هنا</string>
+    <string name="files_pick_destination">افتح مجلد الوجهة ثم أكّد.</string>
+    <string name="files_download_selected">تنزيل المحدد</string>
+    <string name="files_name_invalid">لا يمكن استخدام هذا الاسم هنا.</string>
+    <string name="confirm_delete_selected">حذف %1$d عنصرًا محددًا من التلفاز؟</string>
+
+    <!-- 0.5.0: خيارات التسجيل -->
+    <string name="record_options_title">خيارات التسجيل</string>
+    <string name="record_res_original">الدقة الأصلية</string>
+    <string name="record_res_1080">1080p</string>
+    <string name="record_res_720">720p</string>
+    <string name="record_cap_note">يتوقف التسجيل تلقائيًا عند 180 ثانية.</string>
+    <string name="record_start">بدء التسجيل</string>
+    <string name="recording_elapsed">جارٍ التسجيل %1$s</string>
+
+    <!-- 0.5.0: صقل الريموت -->
+    <string name="remote_voice">المساعد الصوتي</string>
+    <string name="remote_voice_hint">يفتح البحث الصوتي في التلفاز؛ تحدّث في ريموت التلفاز أو ميكروفون التلفاز.</string>
+    <string name="remote_quick_apps">التطبيقات</string>
 </resources>

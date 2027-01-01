@@ -115,14 +115,24 @@ fun ToolsScreen(tools: ToolsController) {
     var confirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var shot by remember { mutableStateOf<ByteArray?>(null) }
     val recording by tools.recording.collectAsState()
+    val recordElapsed by tools.recordingElapsedSec.collectAsState()
     var pendingSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
+    var route by remember { mutableStateOf("main") }
+    var showRotate by remember { mutableStateOf(false) }
+    var showPower by remember { mutableStateOf(false) }
+    var showInstallOptions by remember { mutableStateOf(false) }
+    var installOptions by remember { mutableStateOf(InstallOptions()) }
+    var showRecordOptions by remember { mutableStateOf(false) }
+    var recordPreset by remember { mutableStateOf(RecordPreset.ORIGINAL) }
+    var summary by remember { mutableStateOf<TweaksSummary?>(null) }
+    val remoteState by tools.remoteState.collectAsState()
 
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val pending = pendingSave; pendingSave = null
         if (uri != null && pending != null) scope.launch {
             runCatching { saveBytes(context, uri, pending.second) }
                 .onSuccess { op.status = context.getString(R.string.saved) }
-                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                .onFailure { op.status = friendlyFailure(context, it) }
         }
     }
 
@@ -132,15 +142,42 @@ fun ToolsScreen(tools: ToolsController) {
         scope.launch {
             runCatching { block() }
                 .onSuccess { op.status = it }
-                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                .onFailure { op.status = friendlyFailure(context, it) }
             op.busy = false; op.progress = null
         }
+    }
+
+    // Live descriptions for the System & Tweaks rows, read when the tab opens connected.
+    LaunchedEffect(remoteState.connection) {
+        if (remoteState.connection == tv.cleanyour.core.flows.RemoteConnection.Connected) {
+            runCatching {
+                val apps = runCatching { tools.listApps() }.getOrDefault(emptyList())
+                tools.tweaksSummary(apps.associate { it.pkg to it.label })
+            }.onSuccess { summary = it }
+        }
+    }
+
+    when (route) {
+        "files" -> { FilesScreen(tools, onBack = { route = "main" }); return }
+        "launcher" -> { LauncherScreen(tools, onBack = { route = "main" }); return }
+        "saver" -> { ScreensaverScreen(tools, onBack = { route = "main" }); return }
+        "dns" -> { DnsScreen(tools, onBack = { route = "main" }); return }
+        "proc" -> { ProcessesScreen(tools, onBack = { route = "main" }); return }
     }
 
     val installLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) run {
             val (file, _) = tools.copyPicked(uri)
             tools.installApk(file) { sent, total -> op.progress = if (total > 0) sent.toFloat() / total else null }
+            context.getString(R.string.install_done)
+        }
+    }
+    val advancedInstallLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) run {
+            val (file, _) = tools.copyPicked(uri)
+            tools.installApkAdvanced(file, installOptions) { sent, total ->
+                op.progress = if (total > 0) sent.toFloat() / total else null
+            }
             context.getString(R.string.install_done)
         }
     }
@@ -152,75 +189,221 @@ fun ToolsScreen(tools: ToolsController) {
         }
     }
 
-    var showFiles by remember { mutableStateOf(false) }
-    var showRotate by remember { mutableStateOf(false) }
-    if (showFiles) {
-        FilesScreen(tools, onBack = { showFiles = false })
-        return
-    }
-
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle(stringResource(R.string.tools_title))
         Text(stringResource(R.string.tools_hint), Modifier.padding(horizontal = 20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DisconnectedBanner(tools)
         StatusLine(op)
+        if (recording) {
+            Text(
+                stringResource(R.string.recording_elapsed, formatElapsed(recordElapsed.coerceAtMost(180))),
+                Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         Spacer(Modifier.height(12.dp))
-        val tiles: List<Triple<ImageVector, Int, () -> Unit>> = listOf(
-            Triple(CytIcons.Download, R.string.tool_install) { installLauncher.launch(arrayOf("*/*")) },
-            Triple(CytIcons.Upload, R.string.tool_upload) { uploadLauncher.launch(arrayOf("*/*")) },
-            Triple(CytIcons.Folder, R.string.tool_files) { showFiles = true },
-            Triple(CytIcons.Broom, R.string.tool_clear_cache) {
-                confirm = context.getString(R.string.confirm_clear_cache) to {
-                    run { tools.clearCaches(); context.getString(R.string.cache_cleared) }
-                }
-            },
-            Triple(CytIcons.Camera, R.string.tool_screenshot) {
+
+        // ---- Quick actions (ز) ----
+        Text(stringResource(R.string.quick_title), Modifier.padding(horizontal = 20.dp),
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            QuickTile(CytIcons.Camera, stringResource(R.string.tool_screenshot), Modifier.weight(1f)) {
                 run { shot = tools.screenshot(); context.getString(R.string.done) }
-            },
-            Triple(CytIcons.Record, if (recording) R.string.tool_record_stop else R.string.tool_record) {
+            }
+            QuickTile(
+                CytIcons.Record,
+                stringResource(if (recording) R.string.tool_record_stop else R.string.tool_record),
+                Modifier.weight(1f),
+            ) {
                 if (recording) run {
                     val bytes = tools.stopRecording()
                     pendingSave = "mi5g-record.mp4" to bytes
                     saveLauncher.launch("mi5g-record.mp4")
                     context.getString(R.string.done)
-                } else run { tools.startRecording(); context.getString(R.string.recording_now) }
-            },
-            Triple(CytIcons.Rotate, R.string.tool_rotate) { showRotate = true },
-            Triple(CytIcons.Refresh, R.string.tool_reboot) {
-                confirm = context.getString(R.string.confirm_reboot) to {
-                    run { tools.reboot(); context.getString(R.string.done) }
+                } else showRecordOptions = true
+            }
+            QuickTile(CytIcons.Moon, stringResource(R.string.quick_screensaver), Modifier.weight(1f)) {
+                run {
+                    if (tools.startScreensaverNow()) context.getString(R.string.saver_started)
+                    else context.getString(R.string.saver_start_sent)
                 }
-            },
-            Triple(CytIcons.Power, R.string.tool_power_off) {
-                confirm = context.getString(R.string.confirm_power_off) to {
-                    run { tools.powerOff(); context.getString(R.string.done) }
+            }
+            QuickTile(CytIcons.Broom, stringResource(R.string.tool_clear_cache), Modifier.weight(1f)) {
+                confirm = context.getString(R.string.confirm_clear_cache) to {
+                    run { tools.clearCaches(); context.getString(R.string.cache_cleared) }
                 }
-            },
-        )
-        tiles.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (icon, label, action) ->
-                    Card(
-                        onClick = action,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    ) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp))
-                            Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+            QuickTile(CytIcons.Power, stringResource(R.string.power_title), Modifier.weight(1f)) {
+                showPower = true
             }
         }
+
+        // ---- Install APK card (ز + هـ) ----
+        ToolCard(
+            icon = CytIcons.Download,
+            title = stringResource(R.string.tool_install),
+            desc = stringResource(R.string.install_card_desc),
+        ) {
+            Button(onClick = { installLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.tool_install))
+            }
+            OutlinedButton(onClick = { showInstallOptions = true }, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.install_advanced))
+            }
+        }
+
+        // ---- Files card (ز) ----
+        ToolCard(
+            icon = CytIcons.Folder,
+            title = stringResource(R.string.tool_files),
+            desc = stringResource(R.string.files_card_desc),
+        ) {
+            OutlinedButton(onClick = { uploadLauncher.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.tool_upload))
+            }
+            Button(onClick = { route = "files" }, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.files_browse))
+            }
+        }
+
+        // ---- System & Tweaks (أ) ----
+        Text(stringResource(R.string.tweaks_title), Modifier.padding(start = 20.dp, top = 14.dp),
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        val sum = summary
+        TweakListRow(CytIcons.Home, stringResource(R.string.tweak_launcher),
+            sum?.homeLabel ?: stringResource(R.string.tweak_value_loading)) { route = "launcher" }
+        TweakListRow(CytIcons.Moon, stringResource(R.string.tweak_screensaver),
+            sum?.screensaver?.currentComponent?.let { componentShort(it) }
+                ?: stringResource(R.string.tweak_value_loading)) { route = "saver" }
+        TweakListRow(CytIcons.Globe, stringResource(R.string.tweak_dns),
+            when (sum?.dnsMode) {
+                DnsMode.OFF -> stringResource(R.string.dns_current_off)
+                DnsMode.AUTO -> stringResource(R.string.dns_current_auto)
+                DnsMode.HOSTNAME -> sum?.dnsHost?.ifBlank { stringResource(R.string.tweak_value_loading) }
+                    ?: stringResource(R.string.tweak_value_loading)
+                null -> stringResource(R.string.tweak_value_loading)
+            }) { route = "dns" }
+        TweakListRow(CytIcons.Activity, stringResource(R.string.tweak_processes), null) { route = "proc" }
+        TweakListRow(CytIcons.Monitor, stringResource(R.string.tweak_channels),
+            stringResource(R.string.tweak_channels_desc)) {
+            run {
+                if (tools.openChannelsSettings()) context.getString(R.string.channels_opened)
+                else context.getString(R.string.channels_unavailable)
+            }
+        }
+        TweakListRow(CytIcons.Rotate, stringResource(R.string.tool_rotate), null) { showRotate = true }
         Spacer(Modifier.height(20.dp))
     }
 
     confirm?.let { (text, action) -> ConfirmDialog(text, onDismiss = { confirm = null }, onConfirm = action) }
+
+    if (showPower) {
+        AlertDialog(
+            onDismissRequest = { showPower = false },
+            title = { Text(stringResource(R.string.power_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showPower = false; run { tools.sleepTv(); context.getString(R.string.done) } },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.power_sleep)) }
+                    OutlinedButton(
+                        onClick = {
+                            showPower = false
+                            confirm = context.getString(R.string.confirm_reboot) to {
+                                run { tools.reboot(); context.getString(R.string.done) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.tool_reboot)) }
+                    OutlinedButton(
+                        onClick = {
+                            showPower = false
+                            confirm = context.getString(R.string.confirm_power_off) to {
+                                run { tools.powerOff(); context.getString(R.string.done) }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.tool_power_off)) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPower = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (showInstallOptions) {
+        AlertDialog(
+            onDismissRequest = { showInstallOptions = false },
+            title = { Text(stringResource(R.string.install_options_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OptionSwitch(stringResource(R.string.install_opt_replace), installOptions.replace) {
+                        installOptions = installOptions.copy(replace = it)
+                    }
+                    OptionSwitch(stringResource(R.string.install_opt_downgrade), installOptions.allowDowngrade) {
+                        installOptions = installOptions.copy(allowDowngrade = it)
+                    }
+                    OptionSwitch(stringResource(R.string.install_opt_grant), installOptions.grantAll) {
+                        installOptions = installOptions.copy(grantAll = it)
+                    }
+                    Text(stringResource(R.string.install_opt_note),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showInstallOptions = false
+                    advancedInstallLauncher.launch(arrayOf("*/*"))
+                }) { Text(stringResource(R.string.tool_install)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInstallOptions = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (showRecordOptions) {
+        AlertDialog(
+            onDismissRequest = { showRecordOptions = false },
+            title = { Text(stringResource(R.string.record_options_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        RecordPreset.ORIGINAL to R.string.record_res_original,
+                        RecordPreset.P1080 to R.string.record_res_1080,
+                        RecordPreset.P720 to R.string.record_res_720,
+                    ).forEach { (preset, label) ->
+                        if (preset == recordPreset) {
+                            Button(onClick = {}, modifier = Modifier.fillMaxWidth()) { Text(stringResource(label)) }
+                        } else {
+                            OutlinedButton(onClick = { recordPreset = preset }, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(label))
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.record_cap_note),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showRecordOptions = false
+                    run { tools.startRecording(recordPreset); context.getString(R.string.recording_now) }
+                }) { Text(stringResource(R.string.record_start)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRecordOptions = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
 
     if (showRotate) {
         AlertDialog(
@@ -289,6 +472,81 @@ fun ToolsScreen(tools: ToolsController) {
     }
 }
 
+@Composable
+private fun QuickTile(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun ToolCard(
+    icon: ImageVector,
+    title: String,
+    desc: String,
+    buttons: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp))
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(desc, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
+        }
+    }
+}
+
+@Composable
+private fun TweakListRow(icon: ImageVector, title: String, desc: String?, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                if (desc != null) Text(desc, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(CytIcons.Chevron, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun OptionSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
 // ---------------- Files ----------------
 
 @Composable
@@ -297,15 +555,57 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val op = remember { OpState() }
     var dir by remember { mutableStateOf("/sdcard") }
+    var roots by remember { mutableStateOf<List<String>>(listOf("/sdcard")) }
     var files by remember { mutableStateOf<List<TvFile>>(emptyList()) }
     var confirmDelete by remember { mutableStateOf<TvFile?>(null) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    var renameFor by remember { mutableStateOf<TvFile?>(null) }
+    var nameInput by remember { mutableStateOf("") }
+    var showNewFolder by remember { mutableStateOf(false) }
+    var pendingMove by remember { mutableStateOf<Pair<TvFile, Boolean>?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val pending = pendingSave; pendingSave = null
         if (uri != null && pending != null) scope.launch {
             runCatching { saveBytes(context, uri, pending.second) }
                 .onSuccess { op.status = context.getString(R.string.saved) }
-                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                .onFailure { op.status = friendlyFailure(context, it) }
+        }
+    }
+    val uploadHereLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            op.busy = true
+            scope.launch {
+                runCatching {
+                    val (file, name) = tools.copyPicked(uri)
+                    tools.uploadTo(file, name, dir) { sent, total ->
+                        op.progress = if (total > 0) sent.toFloat() / total else null
+                    }
+                }.onSuccess { op.status = context.getString(R.string.upload_done); load() }
+                    .onFailure { op.status = friendlyFailure(context, it) }
+                op.busy = false; op.progress = null
+            }
+        }
+    }
+    val treeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val chosen = files.filter { it.path in selected && !it.isDir }
+        if (uri != null && chosen.isNotEmpty()) {
+            op.busy = true
+            scope.launch {
+                var ok = 0
+                for (file in chosen) {
+                    runCatching {
+                        val bytes = tools.downloadRemote(file.path)
+                        writeToTree(context, uri, file.name, bytes)
+                    }.onSuccess { ok++ }
+                }
+                op.status = if (ok == chosen.size) context.getString(R.string.saved)
+                    else context.getString(R.string.err_generic)
+                selecting = false; selected = emptySet()
+                op.busy = false
+            }
         }
     }
 
@@ -314,11 +614,19 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
         scope.launch {
             runCatching { tools.listFiles(dir) }
                 .onSuccess { files = it }
-                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                .onFailure { op.status = friendlyFailure(context, it) }
             op.busy = false
         }
     }
     LaunchedEffect(dir) { load() }
+    LaunchedEffect(Unit) {
+        runCatching { tools.storageRoots() }.onSuccess { roots = it }
+    }
+
+    fun parentOf(path: String): String {
+        val parent = path.substringBeforeLast('/').ifBlank { "/" }
+        return if (parent == "/" || parent == "/storage") "/sdcard" else parent
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -327,10 +635,86 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
                 Text(stringResource(R.string.files_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(dir, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
-            if (dir != "/sdcard") TextButton(onClick = { dir = dir.substringBeforeLast('/').ifBlank { "/sdcard" } }) {
+            if (dir !in roots) TextButton(onClick = { dir = parentOf(dir) }) {
                 Text(stringResource(R.string.files_up))
             }
+            TextButton(onClick = {
+                selecting = !selecting
+                if (!selecting) selected = emptySet()
+            }) { Text(stringResource(if (selecting) R.string.apps_select_done else R.string.apps_select)) }
             IconButton(onClick = { load() }) { Icon(CytIcons.Refresh, contentDescription = stringResource(R.string.remote_refresh)) }
+        }
+        DisconnectedBanner(tools)
+        // Storage roots: internal storage plus mounted USB volumes.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            roots.forEach { root ->
+                val active = dir == root || dir.startsWith("$root/")
+                val label = if (root == "/sdcard") stringResource(R.string.files_root_internal)
+                    else root.substringAfterLast('/')
+                if (active) Button(onClick = {}) { Text(label, maxLines = 1) }
+                else OutlinedButton(onClick = { dir = root }) { Text(label, maxLines = 1) }
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { nameInput = ""; showNewFolder = true }) {
+                Icon(CytIcons.FolderPlus, contentDescription = stringResource(R.string.files_new_folder))
+            }
+            IconButton(onClick = { uploadHereLauncher.launch(arrayOf("*/*")) }) {
+                Icon(CytIcons.Upload, contentDescription = stringResource(R.string.files_upload_here))
+            }
+        }
+        pendingMove?.let { (file, copy) ->
+            Card(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.files_pick_destination) + " " + file.name,
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(
+                        onClick = {
+                            val dest = dir
+                            pendingMove = null
+                            op.busy = true
+                            scope.launch {
+                                runCatching { tools.moveOrCopyFile(file.path, dest, copy) }
+                                    .onSuccess { op.status = context.getString(R.string.done); load() }
+                                    .onFailure { op.status = friendlyFailure(context, it) }
+                                op.busy = false
+                            }
+                        },
+                        enabled = dir != file.path.substringBeforeLast('/'),
+                    ) { Text(stringResource(if (copy) R.string.files_copy_here else R.string.files_move_here)) }
+                    TextButton(onClick = { pendingMove = null }) { Text(stringResource(R.string.cancel)) }
+                }
+            }
+        }
+        if (selecting) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(R.string.apps_selected_count, selected.size),
+                    style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { selected = files.map { it.path }.toSet() }) {
+                    Text(stringResource(R.string.apps_select_all))
+                }
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(
+                    onClick = { treeLauncher.launch(null) },
+                    enabled = selected.isNotEmpty() && !op.busy,
+                ) { Text(stringResource(R.string.files_download_selected)) }
+                OutlinedButton(
+                    onClick = { confirmDeleteSelected = true },
+                    enabled = selected.isNotEmpty() && !op.busy,
+                ) { Text(stringResource(R.string.files_delete)) }
+            }
         }
         StatusLine(op)
         if (files.isEmpty() && !op.busy) {
@@ -340,12 +724,24 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
             items(files, key = { it.path }) { file ->
                 var menu by remember { mutableStateOf(false) }
                 Card(
-                    onClick = { if (file.isDir) dir = file.path else menu = true },
+                    onClick = {
+                        if (selecting) {
+                            selected = if (file.path in selected) selected - file.path else selected + file.path
+                        } else if (file.isDir) dir = file.path else menu = true
+                    },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 ) {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (selecting) {
+                            Checkbox(
+                                checked = file.path in selected,
+                                onCheckedChange = { want ->
+                                    selected = if (want) selected + file.path else selected - file.path
+                                },
+                            )
+                        }
                         Icon(if (file.isDir) CytIcons.Folder else CytIcons.File, contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -355,7 +751,7 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
                         }
                         if (file.isDir) Icon(CytIcons.Chevron, contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Box {
+                        if (!selecting) Box {
                             IconButton(onClick = { menu = true }) {
                                 Icon(CytIcons.More, contentDescription = stringResource(R.string.remote_more))
                             }
@@ -367,10 +763,22 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
                                         scope.launch {
                                             runCatching { tools.downloadRemote(file.path) }
                                                 .onSuccess { pendingSave = file.name to it; saveLauncher.launch(file.name) }
-                                                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                                                .onFailure { op.status = friendlyFailure(context, it) }
                                             op.busy = false
                                         }
                                     },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.files_rename)) },
+                                    onClick = { menu = false; nameInput = file.name; renameFor = file },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.files_move)) },
+                                    onClick = { menu = false; pendingMove = file to false },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.files_copy)) },
+                                    onClick = { menu = false; pendingMove = file to true },
                                 )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.files_delete)) },
@@ -391,11 +799,105 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
                 scope.launch {
                     runCatching { tools.deleteRemote(file.path) }
                         .onSuccess { op.status = context.getString(R.string.deleted); load() }
-                        .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                        .onFailure { op.status = friendlyFailure(context, it) }
                     op.busy = false
                 }
             })
     }
+    if (confirmDeleteSelected) {
+        ConfirmDialog(stringResource(R.string.confirm_delete_selected, selected.size),
+            onDismiss = { confirmDeleteSelected = false },
+            onConfirm = {
+                val chosen = files.filter { it.path in selected }
+                op.busy = true
+                scope.launch {
+                    var failed = false
+                    for (file in chosen) {
+                        runCatching { tools.deleteRemote(file.path) }.onFailure { failed = true }
+                    }
+                    op.status = if (failed) context.getString(R.string.err_generic)
+                        else context.getString(R.string.deleted)
+                    selecting = false; selected = emptySet()
+                    load()
+                    op.busy = false
+                }
+            })
+    }
+    if (showNewFolder) {
+        AlertDialog(
+            onDismissRequest = { showNewFolder = false },
+            title = { Text(stringResource(R.string.files_new_folder)) },
+            text = {
+                OutlinedTextField(
+                    nameInput, { nameInput = it },
+                    label = { Text(stringResource(R.string.files_folder_name)) },
+                    singleLine = true, shape = RoundedCornerShape(20.dp),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showNewFolder = false
+                    if (!isSafeSegment(nameInput)) {
+                        op.status = context.getString(R.string.files_name_invalid)
+                        return@Button
+                    }
+                    op.busy = true
+                    scope.launch {
+                        runCatching { tools.createFolder(dir, nameInput) }
+                            .onSuccess { op.status = context.getString(R.string.done); load() }
+                            .onFailure { op.status = friendlyFailure(context, it) }
+                        op.busy = false
+                    }
+                }) { Text(stringResource(R.string.create)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewFolder = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+    renameFor?.let { file ->
+        AlertDialog(
+            onDismissRequest = { renameFor = null },
+            title = { Text(stringResource(R.string.files_rename)) },
+            text = {
+                OutlinedTextField(
+                    nameInput, { nameInput = it },
+                    label = { Text(stringResource(R.string.files_new_name)) },
+                    singleLine = true, shape = RoundedCornerShape(20.dp),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    renameFor = null
+                    if (!isSafeSegment(nameInput)) {
+                        op.status = context.getString(R.string.files_name_invalid)
+                        return@Button
+                    }
+                    op.busy = true
+                    scope.launch {
+                        runCatching { tools.renameFile(file.path, nameInput) }
+                            .onSuccess { op.status = context.getString(R.string.done); load() }
+                            .onFailure { op.status = friendlyFailure(context, it) }
+                        op.busy = false
+                    }
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameFor = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+/** Write one downloaded file into a user-picked folder (SAF tree), without extra libraries. */
+private fun writeToTree(context: Context, treeUri: Uri, name: String, bytes: ByteArray) {
+    val treeDocId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+    val parentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+    val docUri = android.provider.DocumentsContract.createDocument(
+        context.contentResolver, parentUri, "application/octet-stream", name,
+    ) ?: throw IllegalStateException("cannot create file")
+    context.contentResolver.openOutputStream(docUri)?.use { it.write(bytes) }
+        ?: throw IllegalStateException("cannot write file")
 }
 
 // ---------------- Apps ----------------
@@ -421,7 +923,7 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
         if (uri != null && pending != null) scope.launch {
             runCatching { saveBytes(context, uri, pending.second) }
                 .onSuccess { op.status = context.getString(R.string.saved) }
-                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                .onFailure { op.status = friendlyFailure(context, it) }
         }
     }
 
@@ -435,7 +937,7 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
                     runCatching { meta.enrich(list, tools) { apps = it } }
                     enriching = false
                 }
-                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                .onFailure { op.status = friendlyFailure(context, it) }
             op.busy = false
         }
     }
@@ -446,7 +948,7 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
         scope.launch {
             runCatching { block() }
                 .onSuccess { op.status = it; if (reload) load() }
-                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                .onFailure { op.status = friendlyFailure(context, it) }
             op.busy = false
         }
     }
@@ -466,7 +968,7 @@ fun AppsScreen(tools: ToolsController, remote: RemoteController) {
                         selecting = false
                         load()
                     }
-                    .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                    .onFailure { op.status = friendlyFailure(context, it) }
                 op.busy = false
             }
         }
@@ -692,7 +1194,7 @@ private fun PermissionsDialog(tools: ToolsController, app: TvApp, onDismiss: () 
     LaunchedEffect(app.pkg) {
         runCatching { tools.permissions(app.pkg) }
             .onSuccess { perms = it }
-            .onFailure { error = it.message }
+            .onFailure { error = friendlyFailure(context, it) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -704,7 +1206,7 @@ private fun PermissionsDialog(tools: ToolsController, app: TvApp, onDismiss: () 
                     style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 when {
-                    error != null -> Text(context.getString(R.string.failed, error ?: ""))
+                    error != null -> Text(error ?: "")
                     perms == null -> CircularProgressIndicator()
                     perms!!.isEmpty() -> Text(stringResource(R.string.permissions_empty))
                     else -> perms!!.forEach { (name, granted) ->
@@ -714,7 +1216,7 @@ private fun PermissionsDialog(tools: ToolsController, app: TvApp, onDismiss: () 
                                 scope.launch {
                                     runCatching { tools.setPermission(app.pkg, name, want) }
                                         .onSuccess { perms = perms!!.map { if (it.first == name) name to want else it } }
-                                        .onFailure { error = it.message }
+                                        .onFailure { error = friendlyFailure(context, it) }
                                 }
                             })
                         }
@@ -791,7 +1293,7 @@ fun InfoScreen(tools: ToolsController) {
             op.busy = info == null
             runCatching { tools.deviceInfo() }
                 .onSuccess { info = it; op.status = null }
-                .onFailure { op.status = context.getString(R.string.failed, it.message ?: "") }
+                .onFailure { op.status = friendlyFailure(context, it) }
             op.busy = false
             delay(5_000)
         }

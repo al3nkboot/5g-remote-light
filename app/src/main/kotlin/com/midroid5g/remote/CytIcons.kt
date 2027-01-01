@@ -35,6 +35,21 @@ object CytIcons {
     val Broom: ImageVector by lazy { icon("Broom", "M14 4l6 6", "M13 5l6 6-3 3H8l-4 6 6-4v-8z") }
     val Rotate: ImageVector by lazy { icon("Rotate", "M4 9a8 8 0 0 1 14-3l2 2", "M20 3v5h-5", "M20 15a8 8 0 0 1-14 3l-2-2", "M4 21v-5h5") }
     val Check: ImageVector by lazy { icon("Check", "M4 12.5l5 5L20 6.5") }
+    val Mic: ImageVector by lazy { icon("Mic", "M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15z", "M5 11a7 7 0 0 0 14 0", "M12 18v3") }
+    val Moon: ImageVector by lazy { icon("Moon", "M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z") }
+    val Globe: ImageVector by lazy { icon("Globe", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M3 12h18", "M12 3c2.8 2.6 4 5.6 4 9s-1.2 6.4-4 9c-2.8-2.6-4-5.6-4-9s1.2-6.4 4-9z") }
+    val Activity: ImageVector by lazy { icon("Activity", "M3 12h4l3 8 4-16 3 8h4") }
+    val Monitor: ImageVector by lazy { icon("Monitor", "M4 5h16v11H4z", "M9 20h6", "M12 16v4") }
+    val FolderPlus: ImageVector by lazy { icon("FolderPlus", "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M12 11v6M9 14h6") }
+    val Edit: ImageVector by lazy { icon("Edit", "M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z", "M13.5 6.5l3 3") }
+    val Copy: ImageVector by lazy { icon("Copy", "M9 9h11v11H9z", "M5 15H4V4h11v1") }
+    val Move: ImageVector by lazy { icon("Move", "M4 8h13", "M13 4l4 4-4 4", "M20 16H7", "M11 12l-4 4 4 4") }
+    val Play: ImageVector by lazy { icon("Play", "M7 5l12 7-12 7z") }
+    val Rewind: ImageVector by lazy { icon("Rewind", "M12 6l-8 6 8 6z", "M20 6l-8 6 8 6z") }
+    val FastForward: ImageVector by lazy { icon("FastForward", "M4 6l8 6-8 6z", "M12 6l8 6-8 6z") }
+    val Keyboard: ImageVector by lazy { icon("Keyboard", "M4 7h16v10H4z", "M7 10h.01", "M11 10h.01", "M15 10h.01", "M17 10h.01", "M7 14h10") }
+    val Menu: ImageVector by lazy { icon("Menu", "M4 7h16", "M4 12h16", "M4 17h16") }
+    val Alert: ImageVector by lazy { icon("Alert", "M12 3l10 18H2z", "M12 10v5", "M12 18.5h.01") }
     private fun icon(name: String, vararg paths: String, width: Float = 1.5f, mirror: Boolean = false): ImageVector {
         val b = ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f, autoMirror = mirror)
         for (d in paths) {

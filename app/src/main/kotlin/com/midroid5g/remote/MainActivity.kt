@@ -111,7 +111,8 @@ private fun App(controller: RemoteController, openRemote: Boolean) {
             Box(Modifier.fillMaxSize().padLayout(padding)) {
                 when (tab) {
                     MainTab.Remote -> RemoteScreen(state, controller::onIntent,
-                        onBack = { screen = "connect" }, showTabs = false)
+                        onBack = { screen = "connect" }, showTabs = false,
+                        onOpenAppsTab = { tab = MainTab.Apps })
                     MainTab.Tools -> ToolsScreen(tools)
                     MainTab.Apps -> AppsScreen(tools, controller)
                     MainTab.Shell -> ShellScreen(tools)
@@ -348,7 +349,7 @@ private fun UpdateSection(currentVersion: String) {
                                 status = context.getString(R.string.update_latest, currentVersion)
                             }
                         }
-                        .onFailure { status = context.getString(R.string.failed, it.message ?: "") }
+                        .onFailure { status = friendlyFailure(context, it) }
                     busy = false
                 }
             },
@@ -368,7 +369,7 @@ private fun UpdateSection(currentVersion: String) {
                             updater.verify(file)
                             updater.install(file)
                         }.onSuccess { status = context.getString(R.string.update_verified) }
-                            .onFailure { status = context.getString(R.string.failed, it.message ?: "") }
+                            .onFailure { status = friendlyFailure(context, it) }
                         busy = false; progress = null
                     }
                 },

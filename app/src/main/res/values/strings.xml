@@ -22,7 +22,7 @@
     <string name="remote_rewind">Rewind</string>
     <string name="remote_fast_forward">Fast forward</string>
     <string name="remote_done">Done</string>
-    <string name="remote_trackpad_hint">Swipe to navigate, tap to select</string>
+    <string name="remote_trackpad_hint">Swipe to navigate, tap to select, press and hold for a long press</string>
     <string name="remote_trackpad_directions">Directions</string>
     <string name="remote_trackpad_mouse">Mouse</string>
     <string name="remote_mouse_hint">Drag to move the pointer, tap to click, press and hold then drag to drag</string>
@@ -91,7 +91,7 @@
     <string name="language">Language</string>
     <string name="language_system">Device</string>
     <string name="about_features_title">Main features</string>
-    <string name="about_features">Automatic TV discovery on your network, remote with trackpad and mouse mode, keyboard, APK install, file manager, screenshot and screen recording, app manager, shell and live device info.</string>
+    <string name="about_features">Automatic TV discovery on your network, remote with trackpad and mouse mode, keyboard, APK install with advanced options, file manager for TV storage and USB, screenshot and screen recording, launcher manager, screensaver and private DNS control, process monitor, app manager, shell and live device info.</string>
     <string name="about_version">Version</string>
     <string name="about_package">Package</string>
     <string name="about_platform">Platform</string>
@@ -231,4 +231,117 @@
     <string name="update_downloading">Downloading…</string>
     <string name="update_verifying">Verifying signature…</string>
     <string name="update_verified">Signature verified. Confirm installation in the system installer.</string>
+
+    <!-- 0.5.0: designed error states -->
+    <string name="retry">Retry</string>
+    <string name="err_not_connected">Not connected to the TV. Check that it is on, then retry.</string>
+    <string name="err_unauthorized">The TV has not authorized this phone yet. Approve the debugging prompt on the TV, or pair again with a code.</string>
+    <string name="err_unreachable">The TV did not answer. It may be off or asleep, on another Wi-Fi network, or its address may have changed.</string>
+    <string name="err_refused">The TV refused the connection. Debugging may be off; enable it on the TV and retry.</string>
+    <string name="err_timeout">The TV took too long to answer. Retry in a moment.</string>
+    <string name="err_protected">Protected system app: this action is blocked for safety.</string>
+    <string name="err_refused_path">This location is outside the TV storage, so the action was refused for safety.</string>
+    <string name="err_generic">Something went wrong. Retry in a moment.</string>
+
+    <!-- 0.5.0: tools reorganization -->
+    <string name="quick_title">Quick actions</string>
+    <string name="quick_screensaver">Screensaver now</string>
+    <string name="power_title">Power</string>
+    <string name="power_sleep">Sleep</string>
+    <string name="install_card_desc">From your phone</string>
+    <string name="files_card_desc">TV storage and USB</string>
+    <string name="files_browse">Browse</string>
+    <string name="tweaks_title">System and Tweaks</string>
+    <string name="tweak_launcher">Launcher manager</string>
+    <string name="tweak_screensaver">Screensaver manager</string>
+    <string name="tweak_dns">DNS switcher</string>
+    <string name="tweak_processes">Process monitor</string>
+    <string name="tweak_channels">Channels</string>
+    <string name="tweak_channels_desc">Customize the TV home channels</string>
+    <string name="channels_unavailable">This TV has no channel customization screen to open.</string>
+    <string name="channels_opened">Opened the TV channel settings.</string>
+    <string name="tweak_value_loading">…</string>
+
+    <!-- 0.5.0: launcher manager -->
+    <string name="launcher_title">Launcher manager</string>
+    <string name="launcher_current">Current default launcher</string>
+    <string name="launcher_set">Set as default</string>
+    <string name="launcher_default_badge">Default</string>
+    <string name="launcher_none">No launchers found on this TV.</string>
+    <string name="launcher_done">Default launcher changed and verified.</string>
+    <string name="launcher_failed">The TV refused the change, or it did not take effect.</string>
+    <string name="confirm_set_home">Make %1$s the default launcher?</string>
+
+    <!-- 0.5.0: screensaver manager -->
+    <string name="saver_title">Screensaver manager</string>
+    <string name="saver_enabled">Screensaver on</string>
+    <string name="saver_component">Screensaver</string>
+    <string name="saver_start_now">Start now</string>
+    <string name="saver_started">Screensaver started on the TV.</string>
+    <string name="saver_start_sent">Start command sent. If nothing appears, this TV blocks starting the screensaver remotely.</string>
+    <string name="saver_screen_off">Screen off after</string>
+    <string name="saver_sleep">Sleep after</string>
+    <string name="saver_none">No screensaver services installed on this TV.</string>
+    <string name="timeout_never">Never</string>
+    <string name="timeout_min">%1$d min</string>
+    <string name="timeout_hour">1 hour</string>
+
+    <!-- 0.5.0: DNS switcher -->
+    <string name="dns_title">DNS switcher</string>
+    <string name="dns_off">Off</string>
+    <string name="dns_auto">Automatic</string>
+    <string name="dns_hostname">Private host</string>
+    <string name="dns_host_hint">Hostname, for example dns.example.com</string>
+    <string name="dns_host_invalid">Enter a valid hostname first.</string>
+    <string name="dns_done">Private DNS updated and verified.</string>
+    <string name="dns_failed">The TV refused the DNS change, or it did not take effect.</string>
+    <string name="dns_current_off">Private DNS off</string>
+    <string name="dns_current_auto">Private DNS automatic</string>
+
+    <!-- 0.5.0: process monitor -->
+    <string name="proc_title">Process monitor</string>
+    <string name="proc_empty">No processes could be read from this TV.</string>
+    <string name="proc_cpu_mem">CPU %1$s%% · RAM %2$s%%</string>
+    <string name="proc_force_stop">Force stop</string>
+    <string name="confirm_force_stop">Force stop %1$s?</string>
+
+    <!-- 0.5.0: advanced install -->
+    <string name="install_advanced">Advanced</string>
+    <string name="install_options_title">Install options</string>
+    <string name="install_opt_replace">Replace the installed app</string>
+    <string name="install_opt_downgrade">Allow installing an older version</string>
+    <string name="install_opt_grant">Grant all permissions at install</string>
+    <string name="install_opt_note">Advanced installs upload the APK to the TV first, then install it with these options. Progress is shown during the upload.</string>
+    <string name="install_failed_code">Install failed (%1$s). The app may be incompatible or blocked by the TV.</string>
+
+    <!-- 0.5.0: files upgrade -->
+    <string name="files_root_internal">Internal storage</string>
+    <string name="files_upload_here">Upload here</string>
+    <string name="files_new_folder">New folder</string>
+    <string name="files_folder_name">Folder name</string>
+    <string name="create">Create</string>
+    <string name="files_rename">Rename</string>
+    <string name="files_new_name">New name</string>
+    <string name="files_move">Move</string>
+    <string name="files_copy">Copy</string>
+    <string name="files_move_here">Move here</string>
+    <string name="files_copy_here">Copy here</string>
+    <string name="files_pick_destination">Open the destination folder, then confirm.</string>
+    <string name="files_download_selected">Download selected</string>
+    <string name="files_name_invalid">That name cannot be used here.</string>
+    <string name="confirm_delete_selected">Delete %1$d selected items from the TV?</string>
+
+    <!-- 0.5.0: recording options -->
+    <string name="record_options_title">Recording options</string>
+    <string name="record_res_original">Original resolution</string>
+    <string name="record_res_1080">1080p</string>
+    <string name="record_res_720">720p</string>
+    <string name="record_cap_note">Recording stops automatically at 180 seconds.</string>
+    <string name="record_start">Start recording</string>
+    <string name="recording_elapsed">Recording %1$s</string>
+
+    <!-- 0.5.0: remote polish -->
+    <string name="remote_voice">Voice assistant</string>
+    <string name="remote_voice_hint">Opens voice search on the TV; speak into the TV remote or the TV microphone.</string>
+    <string name="remote_quick_apps">Apps</string>
 </resources>

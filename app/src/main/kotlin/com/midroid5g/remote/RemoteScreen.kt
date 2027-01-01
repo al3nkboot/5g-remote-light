@@ -99,18 +99,18 @@ import com.midroid5g.remote.R
 private val Gold @Composable get() = MaterialTheme.colorScheme.primary
 
 @Composable
-fun RemoteScreen(state: RemoteState, onIntent: (RemoteIntent) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, showTabs: Boolean = true) {
+fun RemoteScreen(state: RemoteState, onIntent: (RemoteIntent) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, showTabs: Boolean = true, onOpenAppsTab: () -> Unit = {}) {
     val press: (RemoteButton) -> Unit = { onIntent(RemoteIntent.Press(it)) }
     var moreOpen by remember(state.showMoreSheet) { mutableStateOf(state.showMoreSheet) }
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).background(MaterialTheme.colorScheme.background)) {
         RemoteTopBar(state, onIntent, onBack)
         Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-            if (state.connection == RemoteConnection.NotConnected) NotConnectedCard(onIntent)
+            if (state.connection == RemoteConnection.NotConnected) NotConnectedCard(state, onIntent)
             when (state.tab) {
                 RemoteTab.Remote -> {
                     ModeSwitch(state.mode, onIntent)
                     when (state.mode) {
-                        RemoteMode.Buttons -> ButtonsPane(press, onMore = { moreOpen = true }, onPlayStore = { onIntent(RemoteIntent.OpenPlayStore) }, onAllApps = { onIntent(RemoteIntent.OpenTvAllApps) })
+                        RemoteMode.Buttons -> ButtonsPane(press, onMore = { moreOpen = true }, onPlayStore = { onIntent(RemoteIntent.OpenPlayStore) }, onAllApps = { onIntent(RemoteIntent.OpenTvAllApps) }, onOpenAppsTab = onOpenAppsTab, onKeyboard = { onIntent(RemoteIntent.SetMode(RemoteMode.Keyboard)) })
                         RemoteMode.Trackpad -> TrackpadPane(state, press, onIntent)
                         RemoteMode.Keyboard -> KeyboardPane(state, onIntent)
                     }
@@ -170,14 +170,18 @@ private fun RemoteTopBar(state: RemoteState, onIntent: (RemoteIntent) -> Unit, o
 }
 
 @Composable
-private fun NotConnectedCard(onIntent: (RemoteIntent) -> Unit) {
-    Surface(Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant, border = BorderStroke(1.dp, Gold.copy(alpha = .5f))) {
+private fun NotConnectedCard(state: RemoteState, onIntent: (RemoteIntent) -> Unit) {
+    Surface(Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.errorContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = .5f))) {
         Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.manage_unreachable_title), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.manage_unreachable_title), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
-            Text(stringResource(R.string.manage_unreachable_body), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            // Plain-language reason (spec ج): the raw session status is classified, never shown.
+            Text(stringResource(friendlyErrorRes(classifyError(state.lastStatus))), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
-            GoldPill(stringResource(R.string.remote_connect), filled = true) { onIntent(RemoteIntent.OpenPairing) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GoldPill(stringResource(R.string.retry), filled = true) { onIntent(RemoteIntent.Reconnect) }
+                GoldPill(stringResource(R.string.remote_connect), filled = false) { onIntent(RemoteIntent.OpenPairing) }
+            }
         }
     }
 }
@@ -199,10 +203,19 @@ private fun ModeSwitch(mode: RemoteMode, onIntent: (RemoteIntent) -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.ButtonsPane(press: (RemoteButton) -> Unit, onMore: () -> Unit, onPlayStore: () -> Unit = {}, onAllApps: () -> Unit = {}) {
+private fun ColumnScope.ButtonsPane(press: (RemoteButton) -> Unit, onMore: () -> Unit, onPlayStore: () -> Unit = {}, onAllApps: () -> Unit = {}, onOpenAppsTab: () -> Unit = {}, onKeyboard: () -> Unit = {}) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
     val ring = if (maxHeight > 560.dp) 236.dp else 196.dp
     Column(Modifier.fillMaxWidth().heightIn(min = maxHeight).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+        // Permanent shortcut strip (spec ب): voice assistant, mute, volume, power — always visible.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StripKey(CytIcons.Mic, R.string.remote_voice, RemoteButton.VOICE_ASSIST, press, Modifier.weight(1f))
+            StripKey(CytIcons.Mute, R.string.remote_mute, RemoteButton.MUTE, press, Modifier.weight(1f))
+            StripKey(null, R.string.remote_volume, RemoteButton.VOL_DOWN, press, Modifier.weight(1f), text = "−")
+            StripKey(null, R.string.remote_volume, RemoteButton.VOL_UP, press, Modifier.weight(1f), text = "+")
+            StripKey(CytIcons.Power, R.string.remote_power, RemoteButton.POWER, press, Modifier.weight(1f), danger = true)
+        }
+        Spacer(Modifier.height(8.dp))
         // Physical layout: VOL on the left, CH on the right, in every locale (like a real remote).
         val dir = LocalLayoutDirection.current
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -216,8 +229,15 @@ private fun ColumnScope.ButtonsPane(press: (RemoteButton) -> Unit, onMore: () ->
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(RemoteButton.BACK to R.string.remote_back, RemoteButton.HOME to R.string.remote_home, RemoteButton.MUTE to R.string.remote_mute, RemoteButton.PLAY_PAUSE to R.string.remote_play_pause).forEach { (b, l) ->
+            listOf(RemoteButton.BACK to R.string.remote_back, RemoteButton.HOME to R.string.remote_home, RemoteButton.PLAY_PAUSE to R.string.remote_play_pause).forEach { (b, l) ->
                 RemoteKey(stringResource(l), b, press, Modifier.weight(1f).height(64.dp), RoundedCornerShape(18.dp), small = true)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        // Visible media row (spec ب): rewind / fast-forward no longer buried in the sheet.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(RemoteButton.REWIND to R.string.remote_rewind, RemoteButton.FAST_FORWARD to R.string.remote_fast_forward).forEach { (b, l) ->
+                RemoteKey(stringResource(l), b, press, Modifier.weight(1f).height(56.dp), RoundedCornerShape(18.dp), small = true)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -229,7 +249,88 @@ private fun ColumnScope.ButtonsPane(press: (RemoteButton) -> Unit, onMore: () ->
             GoldPill(stringResource(R.string.remote_tv_all_apps), filled = false, onClick = onAllApps)
         }
         Spacer(Modifier.height(8.dp))
+        // Bottom quick row (spec ب): apps tab, keyboard mode, menu, home, back.
+        BottomQuickBar(press, onOpenAppsTab, onKeyboard)
+        Spacer(Modifier.height(8.dp))
     }
+    }
+}
+
+/** One icon key of the permanent shortcut strip; same press/repeat behaviour as RemoteKey. */
+@Composable
+private fun StripKey(
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    @StringRes descRes: Int,
+    button: RemoteButton,
+    press: (RemoteButton) -> Unit,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    danger: Boolean = false,
+) {
+    val scope = rememberCoroutineScope()
+    val onPress by rememberUpdatedState(press)
+    var down by remember { mutableStateOf(false) }
+    val desc = stringResource(descRes)
+    val fg = if (danger) MaterialTheme.colorScheme.error else Gold
+    Box(
+        modifier.height(56.dp).clip(RoundedCornerShape(18.dp))
+            .background(if (down) Gold.copy(alpha = .28f) else MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+            .semantics { contentDescription = desc; role = Role.Button }
+            .pointerInput(button) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    down = true
+                    onPress(button)
+                    var job: Job? = null
+                    if (repeats(button)) job = scope.launch {
+                        delay(400)
+                        while (true) { onPress(button); delay(120) }
+                    }
+                    waitForUpOrCancellation()
+                    job?.cancel()
+                    down = false
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon != null) androidx.compose.material3.Icon(icon, null, tint = fg, modifier = Modifier.size(24.dp))
+        else Text(text ?: "", color = fg, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** The remote's bottom quick row: app-side destinations and the three most-used TV keys. */
+@Composable
+private fun BottomQuickBar(press: (RemoteButton) -> Unit, onOpenAppsTab: () -> Unit, onKeyboard: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(24.dp)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        QuickBarItem(CytIcons.Grid, stringResource(R.string.remote_quick_apps), Modifier.weight(1f)) { onOpenAppsTab() }
+        QuickBarItem(CytIcons.Keyboard, stringResource(R.string.remote_keyboard), Modifier.weight(1f)) { onKeyboard() }
+        QuickBarItem(CytIcons.Menu, stringResource(R.string.remote_menu), Modifier.weight(1f)) { press(RemoteButton.MENU) }
+        QuickBarItem(CytIcons.Home, stringResource(R.string.remote_home), Modifier.weight(1f)) { press(RemoteButton.HOME) }
+        QuickBarItem(CytIcons.Back, stringResource(R.string.remote_back), Modifier.weight(1f)) { press(RemoteButton.BACK) }
+    }
+}
+
+@Composable
+private fun QuickBarItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        androidx.compose.material3.Icon(icon, null, tint = Gold, modifier = Modifier.size(22.dp))
+        Text(label, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, softWrap = false,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -299,7 +400,7 @@ private fun RemoteKey(
     ) {
         if (small) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.material3.Icon(when (button) { RemoteButton.BACK -> CytIcons.Back; RemoteButton.HOME -> CytIcons.Home; RemoteButton.MUTE -> CytIcons.Mute; else -> CytIcons.PlayPause }, null, tint = fg, modifier = Modifier.size(22.dp))
+                androidx.compose.material3.Icon(when (button) { RemoteButton.BACK -> CytIcons.Back; RemoteButton.HOME -> CytIcons.Home; RemoteButton.MUTE -> CytIcons.Mute; RemoteButton.REWIND -> CytIcons.Rewind; RemoteButton.FAST_FORWARD -> CytIcons.FastForward; RemoteButton.POWER -> CytIcons.Power; else -> CytIcons.PlayPause }, null, tint = fg, modifier = Modifier.size(22.dp))
                 // One line, never ellipsized: the label shrinks a little before it would wrap («تشغيل/إيقاف»).
                 Text(text, color = fg, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), modifier = Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp))
             }
@@ -359,7 +460,13 @@ private fun ColumnScope.TrackpadPane(state: RemoteState, press: (RemoteButton) -
                             onDragCancel = { intent(RemoteIntent.MouseDragCancel) },
                         )
                     } else Modifier
-                        .pointerInput(Unit) { detectTapGestures { fire(TrackpadMapper.tap()) } }
+                        .pointerInput(Unit) {
+                            // Tap selects; a long press is a long-press OK (spec ب, like the reference's swipe mode).
+                            detectTapGestures(
+                                onTap = { fire(TrackpadMapper.tap()) },
+                                onLongPress = { intent(RemoteIntent.LongPressOk) },
+                            )
+                        }
                         .pointerInput(Unit) {
                             // Every threshold of travel along the dominant axis is one D-pad step.
                             detectDragGestures(onDragEnd = { dx = 0f; dy = 0f }, onDragCancel = { dx = 0f; dy = 0f }) { change, amount ->
@@ -536,8 +643,7 @@ private fun MoreSheet(press: (RemoteButton) -> Unit, onDismiss: () -> Unit, inli
             Text(stringResource(R.string.remote_more), color = Gold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 12.dp))
             listOf(
                 listOf(RemoteButton.MENU to R.string.remote_menu, RemoteButton.SETTINGS to R.string.remote_settings, RemoteButton.INPUT to R.string.remote_input),
-                listOf(RemoteButton.POWER to R.string.remote_power, RemoteButton.SLEEP to R.string.remote_sleep),
-                listOf(RemoteButton.REWIND to R.string.remote_rewind, RemoteButton.FAST_FORWARD to R.string.remote_fast_forward),
+                listOf(RemoteButton.SLEEP to R.string.remote_sleep),
             ).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (b, l) -> RemoteKey(stringResource(l), b, press, Modifier.weight(1f).height(56.dp), RoundedCornerShape(16.dp), small = true) }

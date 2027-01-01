@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import tv.cleanyour.core.flows.RemoteState
 import tv.cleanyour.core.model.BlobRef
 import tv.cleanyour.core.model.RemoteDir
 import tv.cleanyour.core.model.RemotePath
@@ -26,6 +27,11 @@ import java.security.MessageDigest
  * confirmed in the UI first; critical system packages are refused here as well.
  */
 class ToolsController(private val context: Context, private val remote: RemoteController) {
+
+    /** Live remote state (connection, TV name) for the designed connection banner. */
+    val remoteState: StateFlow<RemoteState> get() = remote.state
+
+    fun reconnect() = remote.reconnect()
 
     private fun session(): TvSession =
         remote.sessionOrNull() ?: throw IllegalStateException("not-connected")
@@ -102,11 +108,64 @@ class ToolsController(private val context: Context, private val remote: RemoteCo
     }
 
     suspend fun deleteRemote(path: String) {
-        require(path.startsWith("/sdcard/") && path.length > 9) { "refused" }
+        require(deleteAllowed(path)) { "refused" }
         exec("rm -rf ${shellQuote(path)}", timeoutMs = 60_000)
     }
 
-    /** Pull any TV file (staged through tmp) into memory, capped. */
+    /**
+     * Advanced install (spec هـ): the APK is pushed through the verified sync channel,
+     * then installed by `pm install` with the chosen flags. The frozen session interface
+     * keeps its fixed streaming-install flags, so options go through pm on the staged file.
+     */
+    suspend fun installApkAdvanced(file: File, options: InstallOptions, onProgress: (Long, Long) -> Unit): String {
+        stageDir()
+        val blob = withContext(Dispatchers.IO) { blobOf(file) }
+        val staged = stagingName(file.name).let { if (it.endsWith(".apk")) it else "$it.apk" }
+        val devicePath = "/data/local/tmp/cleanyourtv/$staged"
+        session().push(blob, RemotePath(RemoteDir.TMP, listOf(staged))) { onProgress(it, blob.size) }
+        val out = try {
+            exec(pmInstallCommand(options, devicePath), timeoutMs = 180_000)
+        } finally {
+            runCatching { exec("rm -f ${shellQuote(devicePath)}") }
+        }
+        if (!out.contains("Success")) throw IllegalStateException(out.take(300).ifBlank { "install failed" })
+        return "installed"
+    }
+
+    /** Upload a picked file into an arbitrary TV folder (file manager, spec د). */
+    suspend fun uploadTo(file: File, displayName: String, destDir: String, onProgress: (Long, Long) -> Unit) {
+        stageDir()
+        val blob = withContext(Dispatchers.IO) { blobOf(file) }
+        val staged = stagingName(displayName)
+        session().push(blob, RemotePath(RemoteDir.TMP, listOf(staged))) { onProgress(it, blob.size) }
+        exec(
+            "mkdir -p ${shellQuote(destDir)} && mv /data/local/tmp/cleanyourtv/${shellQuote(staged)} " +
+                "${shellQuote(destDir)}/${shellQuote(displayName)}",
+        )
+    }
+
+    /** Storage roots for the file manager: internal storage plus mounted USB volumes. */
+    suspend fun storageRoots(): List<String> {
+        val names = runCatching { listFiles("/storage").map { it.name } }.getOrDefault(emptyList())
+        return storageRoots(names)
+    }
+
+    suspend fun createFolder(dir: String, name: String) {
+        require(isSafeSegment(name)) { "bad-name" }
+        exec("mkdir -p ${shellQuote(dir)}/${shellQuote(name.trim())}")
+    }
+
+    suspend fun renameFile(path: String, newName: String) {
+        require(deleteAllowed(path) && isSafeSegment(newName)) { "refused" }
+        val parent = path.substringBeforeLast('/')
+        exec("mv ${shellQuote(path)} ${shellQuote(parent)}/${shellQuote(newName.trim())}", timeoutMs = 60_000)
+    }
+
+    suspend fun moveOrCopyFile(path: String, destDir: String, copy: Boolean) {
+        require(deleteAllowed(path)) { "refused" }
+        val verb = if (copy) "cp -r" else "mv"
+        exec("$verb ${shellQuote(path)} ${shellQuote(destDir)}/", timeoutMs = 120_000)
+    }
     suspend fun downloadRemote(path: String, maxBytes: Long = 200L * 1024 * 1024): ByteArray {
         stageDir()
         val staged = stagingName(path)
@@ -129,20 +188,31 @@ class ToolsController(private val context: Context, private val remote: RemoteCo
     private var recordPid: String? = null
     val recording = MutableStateFlow(false)
 
-    suspend fun startRecording() {
+    /** Seconds since the current recording started, for the on-screen elapsed indicator. */
+    val recordingElapsedSec = MutableStateFlow(0L)
+    private var recordClockJob: Job? = null
+
+    suspend fun startRecording(preset: RecordPreset = RecordPreset.ORIGINAL) {
         stageDir()
         val out = exec(
             "rm -f /data/local/tmp/cleanyourtv/mi5g-record.mp4; " +
-                "screenrecord --time-limit 180 /data/local/tmp/cleanyourtv/mi5g-record.mp4 >/dev/null 2>&1 & echo \$!",
+                "${recordCommand(preset, "/data/local/tmp/cleanyourtv/mi5g-record.mp4")} >/dev/null 2>&1 & echo \$!",
         )
         recordPid = out.lineSequence().lastOrNull { it.trim().all(Char::isDigit) }?.trim()
         recording.value = true
+        recordingElapsedSec.value = 0
+        recordClockJob?.cancel()
+        recordClockJob = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
+            while (true) { delay(1_000); recordingElapsedSec.value += 1 }
+        }
     }
 
     suspend fun stopRecording(): ByteArray {
         val pid = recordPid
         if (pid != null) exec("kill -INT $pid; sleep 2; kill $pid 2>/dev/null; echo done", timeoutMs = 30_000)
         recording.value = false
+        recordClockJob?.cancel(); recordClockJob = null
+        recordingElapsedSec.value = 0
         recordPid = null
         return session().pull(RemotePath(RemoteDir.TMP, listOf("mi5g-record.mp4")), 512L * 1024 * 1024)
     }
@@ -156,6 +226,129 @@ class ToolsController(private val context: Context, private val remote: RemoteCo
 
     suspend fun powerOff() {
         runCatching { exec("reboot -p", timeoutMs = 10_000) }
+    }
+
+    /** Sleep (not power off): the TV wakes on any key, like the remote's sleep key. */
+    suspend fun sleepTv() {
+        exec("input keyevent 223")
+    }
+
+    // ---- System & Tweaks (spec أ): read current value, change, verify by reading back ----
+
+    suspend fun currentHomeComponent(): String? =
+        parseResolvedComponent(
+            exec("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"),
+        )
+
+    suspend fun homeComponents(): List<String> =
+        parseBriefComponents(
+            exec("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME"),
+        )
+
+    /** Set the default launcher; verified by resolving again. Honest failure when the TV refuses. */
+    suspend fun setHome(component: String) {
+        val pkg = componentPackage(component)
+        runCatching { exec("cmd package set-home-activity --user 0 ${shellQuote(component)}") }
+        if (currentHomeComponent() == component) return
+        // Some builds only honour the HOME role holder; try it before declaring failure.
+        runCatching { exec("cmd role add-role-holder android.app.role.HOME ${shellQuote(pkg)}") }
+        if (currentHomeComponent() != component) throw IllegalStateException("home change refused")
+    }
+
+    suspend fun screensaverState(): ScreensaverState = ScreensaverState(
+        enabled = parseSettingValue(exec("settings get secure screensaver_enabled")) == "1",
+        components = parseComponentsSetting(exec("settings get secure screensaver_components")),
+        screenOffTimeoutMs = parseSettingValue(exec("settings get system screen_off_timeout"))?.toLongOrNull() ?: 0,
+        sleepTimeoutMs = parseSettingValue(exec("settings get secure sleep_timeout"))?.toLongOrNull() ?: 0,
+    )
+
+    suspend fun dreamComponents(): List<String> =
+        parseBriefComponents(exec("cmd package query-services --brief -a android.service.dreams.DreamService"))
+
+    suspend fun setScreensaverEnabled(enabled: Boolean) {
+        exec("settings put secure screensaver_enabled ${if (enabled) 1 else 0}")
+        if (screensaverState().enabled != enabled) throw IllegalStateException("screensaver change refused")
+    }
+
+    suspend fun setScreensaverComponent(component: String) {
+        exec("settings put secure screensaver_components ${shellQuote(component)}")
+        exec("settings put secure screensaver_enabled 1")
+        val now = screensaverState()
+        if (now.currentComponent != component || !now.enabled) {
+            throw IllegalStateException("screensaver change refused")
+        }
+    }
+
+    suspend fun setScreenOffTimeout(ms: Long) {
+        exec("settings put system screen_off_timeout $ms")
+        if (screensaverState().screenOffTimeoutMs != ms) throw IllegalStateException("timeout change refused")
+    }
+
+    suspend fun setSleepTimeout(ms: Long) {
+        exec("settings put secure sleep_timeout $ms")
+        if (screensaverState().sleepTimeoutMs != ms) throw IllegalStateException("timeout change refused")
+    }
+
+    /** Start the screensaver now; returns true only when the TV reports it is dreaming. */
+    suspend fun startScreensaverNow(): Boolean {
+        runCatching { exec("cmd dreams start-dreaming") }
+        if (isDreaming()) return true
+        runCatching { exec("service call dreams 1") }
+        if (isDreaming()) return true
+        runCatching { exec("am start -n com.android.systemui/.Somnambulator") }
+        return isDreaming()
+    }
+
+    private suspend fun isDreaming(): Boolean =
+        runCatching { exec("dumpsys power").contains("mWakefulness=Dreaming") }.getOrDefault(false)
+
+    suspend fun dnsState(): Pair<DnsMode, String> = parseDnsMode(
+        exec("settings get global private_dns_mode"),
+        exec("settings get global private_dns_specifier"),
+    )
+
+    suspend fun setDns(mode: DnsMode, host: String) {
+        if (mode == DnsMode.HOSTNAME) require(isValidDnsHost(host)) { "bad-host" }
+        dnsSetCommands(mode, host).forEach { exec(it) }
+        val (nowMode, nowHost) = dnsState()
+        if (nowMode != mode || (mode == DnsMode.HOSTNAME && nowHost != host.trim())) {
+            throw IllegalStateException("dns change refused")
+        }
+    }
+
+    suspend fun processes(): List<TvProcess> =
+        parsePs(exec("ps -A -o PID,USER,%CPU,%MEM,NAME 2>/dev/null || ps -A", timeoutMs = 60_000))
+
+    /**
+     * Open the TV's own channel-customization screen where one exists (spec أ-5).
+     * Returns false when no candidate intent exists on this TV — reported honestly.
+     */
+    suspend fun openChannelsSettings(): Boolean {
+        val attempts = listOf(
+            "am start -a android.settings.CHANNEL_SETTINGS",
+            "am start -n com.google.android.leanbacklauncher/com.google.android.leanbacklauncher.settings.HomeScreenSettingsActivity",
+            "am start -n com.google.android.tvlauncher/com.google.android.tvlauncher.settings.CustomizeChannelsActivity",
+        )
+        for (cmd in attempts) {
+            val out = runCatching { exec(cmd) }.getOrDefault("")
+            if (!out.contains("Error", ignoreCase = true) && !out.contains("not found", ignoreCase = true) &&
+                !out.contains("Exception", ignoreCase = true)) return true
+        }
+        return false
+    }
+
+    /** One read pass feeding the live descriptions on the System & Tweaks rows. */
+    suspend fun tweaksSummary(appLabels: Map<String, String>): TweaksSummary {
+        val home = runCatching { currentHomeComponent() }.getOrNull()
+        val saver = runCatching { screensaverState() }.getOrNull()
+        val dns = runCatching { dnsState() }.getOrNull()
+        return TweaksSummary(
+            homeComponent = home,
+            homeLabel = home?.let { appLabels[componentPackage(it)] ?: componentPackage(it) },
+            screensaver = saver,
+            dnsMode = dns?.first,
+            dnsHost = dns?.second ?: "",
+        )
     }
 
     // ---- apps ----

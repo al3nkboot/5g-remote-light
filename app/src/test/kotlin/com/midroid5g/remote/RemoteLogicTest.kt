@@ -17,7 +17,9 @@ class RemoteLogicTest {
     @Test fun buttonsMapToKeyEvents() {
         assertEquals(TvKeyEvent.DPAD_CENTER, keyFor(RemoteButton.OK))
         assertEquals(TvKeyEvent.BACK, keyFor(RemoteButton.BACK))
+        assertEquals(TvKeyEvent.VOICE_ASSIST, keyFor(RemoteButton.VOICE_ASSIST))
         assertTrue(ShellRenderer.keyEventLine(TvKeyEvent.DPAD_UP).text.contains("input"))
+        assertTrue(ShellRenderer.keyLongPressLine(TvKeyEvent.DPAD_CENTER).text.contains("--longpress"))
     }
     @Test fun mouseClampsToScreen() {
         val p = MouseMapper.move(MousePoint(1919, 1079), 500f, 500f, MouseMapper.DEFAULT_SCREEN)

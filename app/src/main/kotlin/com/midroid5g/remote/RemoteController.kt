@@ -40,6 +40,7 @@ import tv.cleanyour.core.flows.keyFor
 import tv.cleanyour.core.flows.sanitizeForTv
 import tv.cleanyour.core.model.Endpoint
 import tv.cleanyour.core.model.ShellLine
+import tv.cleanyour.core.model.TvKeyEvent
 import tv.cleanyour.core.ops.ShellRenderer
 import tv.cleanyour.core.session.OpenResult
 import tv.cleanyour.core.session.TvSession
@@ -257,6 +258,7 @@ class RemoteController(private val context: Context) {
         val state = mutableState.value
         when (intent) {
             is RemoteIntent.Press -> runAsync(ShellRenderer.keyEventLine(keyFor(intent.button)))
+            RemoteIntent.LongPressOk -> runAsync(ShellRenderer.keyLongPressLine(TvKeyEvent.DPAD_CENTER))
             RemoteIntent.Backspace -> runAsync(ShellRenderer.keyEventLine(keyFor(RemoteButton.BACKSPACE)))
             is RemoteIntent.SetMode -> mutableState.update { it.copy(mode = intent.mode) }
             is RemoteIntent.SelectTab -> {

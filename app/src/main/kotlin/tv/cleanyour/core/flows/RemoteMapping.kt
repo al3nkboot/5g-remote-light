@@ -3,7 +3,7 @@ package tv.cleanyour.core.flows
 import tv.cleanyour.core.model.TvKeyEvent
 import tv.cleanyour.core.ops.ShellRenderer
 
-enum class RemoteButton { UP, DOWN, LEFT, RIGHT, OK, BACK, HOME, MUTE, PLAY_PAUSE, VOL_UP, VOL_DOWN, CH_UP, CH_DOWN, MENU, SETTINGS, POWER, SLEEP, INPUT, REWIND, FAST_FORWARD, BACKSPACE, DIGIT_0, DIGIT_1, DIGIT_2, DIGIT_3, DIGIT_4, DIGIT_5, DIGIT_6, DIGIT_7, DIGIT_8, DIGIT_9 }
+enum class RemoteButton { UP, DOWN, LEFT, RIGHT, OK, BACK, HOME, MUTE, PLAY_PAUSE, VOL_UP, VOL_DOWN, CH_UP, CH_DOWN, MENU, SETTINGS, POWER, SLEEP, INPUT, REWIND, FAST_FORWARD, BACKSPACE, VOICE_ASSIST, DIGIT_0, DIGIT_1, DIGIT_2, DIGIT_3, DIGIT_4, DIGIT_5, DIGIT_6, DIGIT_7, DIGIT_8, DIGIT_9 }
 
 fun keyFor(button: RemoteButton): TvKeyEvent = when (button) {
     RemoteButton.UP -> TvKeyEvent.DPAD_UP; RemoteButton.DOWN -> TvKeyEvent.DPAD_DOWN
@@ -17,6 +17,7 @@ fun keyFor(button: RemoteButton): TvKeyEvent = when (button) {
     RemoteButton.SLEEP -> TvKeyEvent.SLEEP; RemoteButton.INPUT -> TvKeyEvent.TV_INPUT
     RemoteButton.REWIND -> TvKeyEvent.MEDIA_REWIND; RemoteButton.FAST_FORWARD -> TvKeyEvent.MEDIA_FAST_FORWARD
     RemoteButton.BACKSPACE -> TvKeyEvent.DEL
+    RemoteButton.VOICE_ASSIST -> TvKeyEvent.VOICE_ASSIST
     RemoteButton.DIGIT_0 -> TvKeyEvent.DIGIT_0; RemoteButton.DIGIT_1 -> TvKeyEvent.DIGIT_1
     RemoteButton.DIGIT_2 -> TvKeyEvent.DIGIT_2; RemoteButton.DIGIT_3 -> TvKeyEvent.DIGIT_3
     RemoteButton.DIGIT_4 -> TvKeyEvent.DIGIT_4; RemoteButton.DIGIT_5 -> TvKeyEvent.DIGIT_5

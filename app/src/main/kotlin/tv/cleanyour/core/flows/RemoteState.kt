@@ -22,6 +22,7 @@ sealed interface RemoteIntent {
     data class SelectTab(val tab: RemoteTab) : RemoteIntent
     data class UpdateText(val text: String) : RemoteIntent
     data object SendText : RemoteIntent; data object Backspace : RemoteIntent; data object RefreshApps : RemoteIntent
+    data object LongPressOk : RemoteIntent
     data class ToggleFavorite(val pkg: String) : RemoteIntent; data class LaunchApp(val pkg: String) : RemoteIntent
     data object Reconnect : RemoteIntent; data object OpenPairing : RemoteIntent
     data object OpenPlayStore : RemoteIntent

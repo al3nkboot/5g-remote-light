@@ -17,6 +17,9 @@ object ShellRenderer {
     fun keyEventLine(key: TvKeyEvent): ShellLine =
         ShellLine(ShellTokens.line(listOf("input", "keyevent", key.keyCode.toString())))
 
+    fun keyLongPressLine(key: TvKeyEvent): ShellLine =
+        ShellLine(ShellTokens.line(listOf("input", "keyevent", "--longpress", key.keyCode.toString())))
+
     private fun mouseLine(vararg argv: String): ShellLine =
         ShellLine(ShellTokens.line(listOf("input", "mouse") + argv.toList()))
 
