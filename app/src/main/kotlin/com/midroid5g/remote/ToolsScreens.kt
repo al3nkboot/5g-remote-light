@@ -574,6 +574,15 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
                 .onFailure { op.status = friendlyFailure(context, it) }
         }
     }
+    fun load() {
+        op.busy = true
+        scope.launch {
+            runCatching { tools.listFiles(dir) }
+                .onSuccess { files = it }
+                .onFailure { op.status = friendlyFailure(context, it) }
+            op.busy = false
+        }
+    }
     val uploadHereLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             op.busy = true
@@ -609,15 +618,6 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
         }
     }
 
-    fun load() {
-        op.busy = true
-        scope.launch {
-            runCatching { tools.listFiles(dir) }
-                .onSuccess { files = it }
-                .onFailure { op.status = friendlyFailure(context, it) }
-            op.busy = false
-        }
-    }
     LaunchedEffect(dir) { load() }
     LaunchedEffect(Unit) {
         runCatching { tools.storageRoots() }.onSuccess { roots = it }
