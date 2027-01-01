@@ -54,7 +54,7 @@ fun componentShort(component: String): String {
     val t = component.trim()
     val cls = t.substringAfter('/', t)
     val pkg = componentPackage(t)
-    return if (cls.startsWith("$pkg.")) cls.removePrefix("$pkg.") else cls
+    return if (cls.startsWith("$pkg.")) cls.removePrefix("$pkg.") else cls.removePrefix(".")
 }
 
 /** All component lines of a `--brief` query/resolve dump, in order, de-duplicated. */

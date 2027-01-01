@@ -330,6 +330,7 @@ private fun QuickBarItem(
     ) {
         androidx.compose.material3.Icon(icon, null, tint = Gold, modifier = Modifier.size(22.dp))
         Text(label, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), modifier = Modifier.padding(top = 2.dp))
     }
 }
@@ -361,7 +362,7 @@ private fun Rocker(@StringRes label: Int, up: RemoteButton, down: RemoteButton, 
             RemoteKey("−", down, press, Modifier.size(60.dp, 76.dp), RoundedCornerShape(30.dp), ghost = true, description = stringResource(label) + " −")
         }
         Spacer(Modifier.height(6.dp))
-        Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(stringResource(label), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

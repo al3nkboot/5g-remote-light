@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.delay
@@ -486,7 +488,8 @@ private fun QuickTile(icon: ImageVector, label: String, modifier: Modifier = Mod
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 2,
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
@@ -574,6 +577,15 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
                 .onFailure { op.status = friendlyFailure(context, it) }
         }
     }
+    fun load() {
+        op.busy = true
+        scope.launch {
+            runCatching { tools.listFiles(dir) }
+                .onSuccess { files = it }
+                .onFailure { op.status = friendlyFailure(context, it) }
+            op.busy = false
+        }
+    }
     val uploadHereLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             op.busy = true
@@ -609,15 +621,6 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
         }
     }
 
-    fun load() {
-        op.busy = true
-        scope.launch {
-            runCatching { tools.listFiles(dir) }
-                .onSuccess { files = it }
-                .onFailure { op.status = friendlyFailure(context, it) }
-            op.busy = false
-        }
-    }
     LaunchedEffect(dir) { load() }
     LaunchedEffect(Unit) {
         runCatching { tools.storageRoots() }.onSuccess { roots = it }
@@ -646,18 +649,18 @@ fun FilesScreen(tools: ToolsController, onBack: () -> Unit) {
         }
         DisconnectedBanner(tools)
         // Storage roots: internal storage plus mounted USB volumes.
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             roots.forEach { root ->
                 val active = dir == root || dir.startsWith("$root/")
                 val label = if (root == "/sdcard") stringResource(R.string.files_root_internal)
                     else root.substringAfterLast('/')
-                if (active) Button(onClick = {}) { Text(label, maxLines = 1) }
-                else OutlinedButton(onClick = { dir = root }) { Text(label, maxLines = 1) }
+                if (active) Button(onClick = {}) { Text(label, maxLines = 1, softWrap = false) }
+                else OutlinedButton(onClick = { dir = root }) { Text(label, maxLines = 1, softWrap = false) }
             }
-            Spacer(Modifier.weight(1f))
             IconButton(onClick = { nameInput = ""; showNewFolder = true }) {
                 Icon(CytIcons.FolderPlus, contentDescription = stringResource(R.string.files_new_folder))
             }

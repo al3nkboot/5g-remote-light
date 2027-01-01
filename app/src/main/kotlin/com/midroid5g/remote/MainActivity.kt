@@ -103,6 +103,7 @@ private fun App(controller: RemoteController, openRemote: Boolean) {
                             onClick = { tab = t },
                             icon = { Icon(iconLabel.first, contentDescription = null) },
                             label = { Text(stringResource(iconLabel.second)) },
+                            alwaysShowLabel = false,
                         )
                     }
                 }

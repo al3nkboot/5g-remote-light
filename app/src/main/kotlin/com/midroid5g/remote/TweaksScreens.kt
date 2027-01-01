@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import tv.cleanyour.core.flows.RemoteConnection
@@ -149,9 +151,11 @@ private fun TweakRow(
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall)
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             }
             if (badge != null) {
                 Text(badge, color = MaterialTheme.colorScheme.primary,
@@ -367,25 +371,23 @@ private fun TimeoutPicker(label: String, currentMs: Long, onPick: (Long) -> Unit
         else (TIMEOUT_CHOICES_MS + currentMs).sorted()
     Text(label, Modifier.padding(start = 20.dp, top = 10.dp),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-    choices.chunked(4).forEach { rowChoices ->
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            rowChoices.forEach { ms ->
-                val text = when {
-                    ms == -1L -> stringResource(R.string.timeout_never)
-                    ms == 3_600_000L -> stringResource(R.string.timeout_hour)
-                    ms > 0 -> stringResource(R.string.timeout_min, (ms / 60_000).toInt())
-                    else -> stringResource(R.string.timeout_min, 0)
-                }
-                if (ms == currentMs) Button(onClick = {}, modifier = Modifier.weight(1f)) {
-                    Text(text, maxLines = 1)
-                } else OutlinedButton(onClick = { onPick(ms) }, modifier = Modifier.weight(1f)) {
-                    Text(text, maxLines = 1)
-                }
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        choices.forEach { ms ->
+            val text = when {
+                ms == -1L -> stringResource(R.string.timeout_never)
+                ms == 3_600_000L -> stringResource(R.string.timeout_hour)
+                ms > 0 -> stringResource(R.string.timeout_min, (ms / 60_000).toInt())
+                else -> stringResource(R.string.timeout_min, 0)
             }
-            repeat(4 - rowChoices.size) { Spacer(Modifier.weight(1f)) }
+            if (ms == currentMs) Button(onClick = {}) {
+                Text(text, maxLines = 1, softWrap = false)
+            } else OutlinedButton(onClick = { onPick(ms) }) {
+                Text(text, maxLines = 1, softWrap = false)
+            }
         }
     }
 }
@@ -507,7 +509,8 @@ fun ProcessesScreen(tools: ToolsController, onBack: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(proc.name, style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium)
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                                     Text(
                                         listOf(
                                             "PID ${proc.pid}",
